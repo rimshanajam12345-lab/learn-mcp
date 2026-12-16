@@ -13,7 +13,7 @@
 
 | Check | Passed? | What I read |
 | --- | --- | --- |
-| 1. Git and GitHub | | |
+| 1. Git and GitHub | Yes | Nothing |
 | 2. The terminal | Yes | Nothing |
 | 3. Reading TypeScript | Yes | Nothing |
 | 4. HTTP, JSON and APIs | Yes | Nothing |
