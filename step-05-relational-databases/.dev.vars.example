@@ -1,0 +1,8 @@
+# Copy this file to .dev.vars (git ignores that one) and fill in the secret.
+# Generate a value with: openssl rand -base64 32
+# The local address is not here: it is set in cloudflare.config.ts.
+BETTER_AUTH_SECRET="replace-with-a-long-random-value"
+
+# The Neon dev branch, for local runs only, with "Connection pooling" turned on.
+# The deployed Worker has its own secret, which points at the step-05 branch.
+DATABASE_URL="postgresql://USER:PASSWORD@HOST-pooler.REGION.aws.neon.tech/DATABASE?sslmode=require"
