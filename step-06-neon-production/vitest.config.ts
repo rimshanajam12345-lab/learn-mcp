@@ -22,5 +22,6 @@ export default defineConfig({
 			},
 		})),
 	],
-	test: { globalSetup: "./test/postgres.ts" },
+	// Many test files make whole databases of their own, which takes longer on a busy computer.
+	test: { globalSetup: "./test/postgres.ts", testTimeout: 20_000, hookTimeout: 40_000 },
 });

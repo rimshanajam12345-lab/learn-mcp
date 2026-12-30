@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity.ts";
-import { readCompanyData } from "../db/company-data.ts";
+import { forTenant } from "../db/for-tenant.ts";
 import { countOrders, fromCursor, listOrders, type Order, toCursor } from "../sales/orders.ts";
 import { backwardsPeriod, databaseUnavailable, READ_ONLY, toolError } from "./errors.ts";
 
@@ -55,9 +55,9 @@ export function registerListOrders(server: McpServer, identity: Identity): void 
 			let found: Order[];
 			let matching: number;
 			try {
-				[found, matching] = await readCompanyData(identity, async (reader) => [
-					await listOrders(reader, filters, after, limit + 1), // one extra row shows whether there is another page
-					await countOrders(reader, filters),
+				[found, matching] = await forTenant(identity, async (db) => [
+					await listOrders(db, filters, after, limit + 1), // one extra row shows whether there is another page
+					await countOrders(db, filters),
 				]);
 			} catch (error) {
 				return databaseUnavailable("list_orders", error);

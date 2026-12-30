@@ -1,4 +1,4 @@
-import type { CompanyReader } from "../db/company-data.ts";
+import type { TenantDb } from "../db/for-tenant.ts";
 
 export type Row = Record<string, string | number | null>;
 
@@ -130,7 +130,7 @@ export const COMPARABLE = { revenue_by_city: "city", revenue_by_category: "categ
 export type ComparableQuestion = keyof typeof COMPARABLE;
 
 /** Runs one named question on the normalized tables, or on the flat sheet. */
-export function ask<R extends object = Row>(reader: CompanyReader, question: QuestionName, design: "normalized" | "flat", period: Period, limit: number): Promise<R[]> {
+export function ask<R extends object = Row>(db: TenantDb, question: QuestionName, design: "normalized" | "flat", period: Period, limit: number): Promise<R[]> {
 	const lines = design === "flat" ? FLAT_LINES : NORMALIZED_LINES;
-	return reader.rows<R>(`${lines} ${QUESTIONS[question].sql} LIMIT $4`, period.from ?? null, period.to ?? null, limit);
+	return db.query<R>(`${lines} ${QUESTIONS[question].sql} LIMIT $4`, period.from ?? null, period.to ?? null, limit);
 }

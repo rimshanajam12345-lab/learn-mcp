@@ -1,9 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity.ts";
-import { writeCompanyData } from "../db/company-data.ts";
+import { forTenant } from "../db/for-tenant.ts";
 import { OrderProblem, saveOrder } from "../sales/new-order.ts";
-import { ADDS_ONLY, toolError } from "./errors.ts";
+import { ADDS_ONLY, logDatabaseError, toolError } from "./errors.ts";
 
 /** The latest date it already is somewhere on Earth, so nobody's "today" is refused. */
 const latestToday = (): string => new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -60,10 +60,10 @@ export function registerCreateOrder(server: McpServer, identity: Identity): void
 		async (wanted) => {
 			let result: Awaited<ReturnType<typeof saveOrder>>;
 			try {
-				result = await writeCompanyData(identity, (writer) => saveOrder(writer, identity, wanted));
+				result = await forTenant(identity, (db) => saveOrder(db, identity, wanted), "write");
 			} catch (error) {
 				if (error instanceof OrderProblem) return toolError(error.message);
-				console.error("create_order: Postgres error", error);
+				logDatabaseError("create_order", error);
 				// The connection can drop after Postgres saved the order but before it said so.
 				return toolError("The sales database didn't answer, so it isn't certain whether the order was saved. Send exactly the same order again with the same order_key: it can't be saved twice.");
 			}

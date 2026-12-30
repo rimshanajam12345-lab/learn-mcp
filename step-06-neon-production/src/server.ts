@@ -14,7 +14,7 @@ import { registerListOrders } from "./tools/list-orders.ts";
  * its own server and its own registered tools, and both are thrown away after the
  * response. Never create the McpServer at module level, and never keep request
  * data in module scope: a Worker isolate serves many requests at once. The sales
- * themselves live in Neon Postgres (see db/company-data.ts).
+ * themselves live in Neon Postgres (see db/for-tenant.ts).
  *
  * `identity` is who is calling: the user, company and role worked out for this
  * request (see auth/identity.ts). It is handed to each tool here, which is safe

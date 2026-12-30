@@ -28,10 +28,20 @@ export function backwardsPeriod({ from, to }: { from?: string; to?: string }): s
 }
 
 /**
+ * Logs a database failure without anybody's data. A Postgres error can quote a whole row
+ * ("Failing row contains ..."), so only its code and the names of the table and rule are kept.
+ */
+export function logDatabaseError(tool: string, error: unknown): void {
+	const { code, table, constraint, message } = error as { code?: string; table?: string; constraint?: string; message?: string };
+	const fromPostgres = /^[0-9A-Z]{5}$/.test(code ?? "");
+	console.error(`${tool}: database error`, fromPostgres ? { code, table, constraint } : { message });
+}
+
+/**
  * For a failure in Postgres itself. The model gets a plain message with a next step;
- * the real error goes to the Worker's logs for the developer, not into the conversation.
+ * what happened goes to the Worker's logs for the developer, not into the conversation.
  */
 export function databaseUnavailable(tool: string, error: unknown): CallToolResult {
-	console.error(`${tool}: Postgres error`, error);
+	logDatabaseError(tool, error);
 	return toolError("The sales database could not be reached just now. Wait a moment and try again. Don't guess the answer.");
 }

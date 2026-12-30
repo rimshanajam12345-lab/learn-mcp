@@ -1,10 +1,17 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { COMPARABLE, QUESTION_NAMES } from "../src/sales/questions.ts";
 import { addCompany, addMember, migrate } from "./auth.ts";
+import { CALLS } from "./calls.ts";
 import { connect, mockClaude, newPerson, type Person } from "./connect.ts";
 import { callTool, rpc, type ToolResult } from "./mcp.ts";
 import { demoSalesFor, secretSalesFor, useOwnDatabase } from "./sales.ts";
+
+// Vite fills this in when it builds the tests: the text of every file that matches.
+declare global {
+	interface ImportMeta {
+		glob<T>(pattern: string, options: { query: string; import: string; eager: true }): Record<string, T>;
+	}
+}
 
 // Ayesha and Careem work at the same company. Bilal works somewhere else.
 let ayesha: Person;
@@ -17,16 +24,6 @@ let careemToken: string;
 
 type Member = { name: string; email: string; role: string };
 
-// Every way to ask the sales tools for something.
-const CALLS: [string, Record<string, unknown>][] = [
-	["describe_schema", {}],
-	...QUESTION_NAMES.map((question): [string, Record<string, unknown>] => ["answer_business_question", { question, limit: 50 }]),
-	["answer_business_question", { question: "customers_without_orders", from: "2027-01-01", limit: 50 }], // lists every customer
-	["answer_business_question", { question: "products_without_sales", from: "2027-01-01", limit: 50 }], // and every product
-	["list_orders", {}],
-	...["month", "product", "customer"].map((by): [string, Record<string, unknown>] => ["get_sales_summary", { by, limit: 50 }]),
-	...(Object.keys(COMPARABLE) as string[]).map((question): [string, Record<string, unknown>] => ["compare_designs", { question }]),
-];
 /** Everything one caller can get out of the sales tools, as one text. */
 const everything = async (token: string, extra: Record<string, unknown> = {}): Promise<string> => {
 	const results = await Promise.all(CALLS.map(([tool, args]) => callTool(tool, { ...args, ...extra }, token)));
@@ -55,6 +52,30 @@ beforeAll(async () => {
 });
 
 describe("sales are private to one company", () => {
+	it("asks every tool that touches the sales, so a new tool can't be left out", async () => {
+		const { tools } = (await rpc<{ tools: { name: string }[] }>("tools/list", {}, undefined, ayeshaToken)).result!;
+		const elsewhere = ["list_company_members", "create_order"]; // the first is tested below, the second in create-order.test.ts and query-check.test.ts
+		expect(tools.map((t) => t.name).filter((name) => !elsewhere.includes(name)).sort()).toEqual([...new Set(CALLS.map(([tool]) => tool))].sort());
+	});
+
+	it("finds all of each company's own sales, because a tool outside forTenant finds none", async () => {
+		const own = async (token: string) => {
+			const answers: Record<string, unknown> = {};
+			for (const [tool, args] of [["list_orders", { limit: 1 }], ["get_sales_summary", { by: "month" }], ["answer_business_question", { question: "average_order_value" }]] as const) {
+				answers[tool] = (await callTool(tool, args, token)).structuredContent;
+			}
+			return answers;
+		};
+		expect(await own(ayeshaToken)).toMatchObject({ list_orders: { matching: 74 }, get_sales_summary: { total: { orders: 74 } }, answer_business_question: { rows: [{ orders: 74 }] } });
+		expect(await own(bilalToken)).toMatchObject({ list_orders: { matching: 1 }, get_sales_summary: { total: { orders: 1 } }, answer_business_question: { rows: [{ orders: 1 }] } });
+	});
+
+	it("has one door to the business data: only forTenant opens a connection", () => {
+		const source = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+		const opens = Object.keys(source).filter((file) => /withDatabase|HYPERDRIVE|from "pg"/.test(source[file]!));
+		expect(opens.sort()).toEqual(["../src/db/client.ts", "../src/db/for-tenant.ts"]);
+	});
+
 	it("never shows one company's sales to another, whatever is asked", async () => {
 		const ali = await everything(ayeshaToken);
 		expect(ali).toContain("Corner Cafe");

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CompanyReader } from "../db/company-data.ts";
+import type { TenantDb } from "../db/for-tenant.ts";
 import type { Period } from "./questions.ts";
 
 export type Order = { order_number: string; order_date: string; customer: string; products: number; units: number; total: number };
@@ -38,8 +38,8 @@ const MATCHING = `
 const values = ({ from, to, customer, product }: OrderFilters) => [from ?? null, to ?? null, customer ?? null, product ?? null];
 
 /** How many orders match the filters, on all pages together. */
-export async function countOrders(reader: CompanyReader, filters: OrderFilters): Promise<number> {
-	const [row] = await reader.rows<{ n: number }>(`SELECT count(*)::int AS n ${MATCHING}`, ...values(filters));
+export async function countOrders(db: TenantDb, filters: OrderFilters): Promise<number> {
+	const [row] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${MATCHING}`, ...values(filters));
 	return row?.n ?? 0;
 }
 
@@ -49,8 +49,8 @@ export async function countOrders(reader: CompanyReader, filters: OrderFilters):
  * It continues after the last order seen, not after a number of rows. If a new order
  * comes in between two pages, nothing is shown twice or skipped.
  */
-export function listOrders(reader: CompanyReader, filters: OrderFilters, after: Position | null, limit: number): Promise<Order[]> {
-	return reader.rows<Order>(
+export function listOrders(db: TenantDb, filters: OrderFilters, after: Position | null, limit: number): Promise<Order[]> {
+	return db.query<Order>(
 		`WITH page AS (
 			SELECT o.org_id, o.order_id, o.order_number, o.order_date, c.name AS customer ${MATCHING}
 				AND ($6::date IS NULL OR (o.order_date, o.order_number) < ($6, $7::text))

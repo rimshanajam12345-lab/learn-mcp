@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity.ts";
-import { readCompanyData } from "../db/company-data.ts";
+import { forTenant } from "../db/for-tenant.ts";
 import { ask, SUMMARIES, type SummaryRow } from "../sales/questions.ts";
 import { backwardsPeriod, databaseUnavailable, READ_ONLY, toolError } from "./errors.ts";
 
@@ -44,9 +44,9 @@ export function registerGetSalesSummary(server: McpServer, identity: Identity): 
 			let found: SummaryRow[];
 			let total: Omit<SummaryRow, "name">;
 			try {
-				[found, total] = await readCompanyData(identity, async (reader) => {
-					const rows = await ask<SummaryRow>(reader, SUMMARIES[by], "normalized", { from, to }, limit + 1); // one extra row shows whether there are more
-					const [all] = await ask<Omit<SummaryRow, "name">>(reader, "period_total", "normalized", { from, to }, 1);
+				[found, total] = await forTenant(identity, async (db) => {
+					const rows = await ask<SummaryRow>(db, SUMMARIES[by], "normalized", { from, to }, limit + 1); // one extra row shows whether there are more
+					const [all] = await ask<Omit<SummaryRow, "name">>(db, "period_total", "normalized", { from, to }, 1);
 					return [rows, all!];
 				});
 			} catch (error) {

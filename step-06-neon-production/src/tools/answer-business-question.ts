@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity.ts";
-import { readCompanyData } from "../db/company-data.ts";
+import { forTenant } from "../db/for-tenant.ts";
 import { ask, QUESTION_NAMES, QUESTIONS, type Row } from "../sales/questions.ts";
 import { backwardsPeriod, databaseUnavailable, READ_ONLY, toolError } from "./errors.ts";
 
@@ -46,9 +46,9 @@ export function registerAnswerBusinessQuestion(server: McpServer, identity: Iden
 			let found: Row[];
 			let salesRecorded: { first: string; last: string } | null;
 			try {
-				[found, salesRecorded] = await readCompanyData(identity, async (reader) => {
-					const rows = await ask(reader, question, "normalized", { from, to }, limit + 1); // one extra row shows whether there are more
-					const [span] = await reader.rows<{ first: string | null; last: string | null }>(
+				[found, salesRecorded] = await forTenant(identity, async (db) => {
+					const rows = await ask(db, question, "normalized", { from, to }, limit + 1); // one extra row shows whether there are more
+					const [span] = await db.query<{ first: string | null; last: string | null }>(
 						"SELECT min(order_date)::text AS first, max(order_date)::text AS last FROM orders WHERE org_id = $1",
 					);
 					return [rows, span?.first && span.last ? { first: span.first, last: span.last } : null];

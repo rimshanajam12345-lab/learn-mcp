@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity.ts";
-import { type CompanyReader, readCompanyData } from "../db/company-data.ts";
+import { forTenant, type TenantDb } from "../db/for-tenant.ts";
 import { ask, COMPARABLE, type ComparableQuestion, type Row } from "../sales/questions.ts";
 import { databaseUnavailable, READ_ONLY } from "./errors.ts";
 
@@ -52,9 +52,9 @@ type Comparison = z.infer<typeof CompareOutput>;
 const INSERT_ANOMALY =
 	"Every spreadsheet row must be an order line, so a new customer or product can't be stored before its first order. In the new tables each has a row of its own.";
 
-async function compare(reader: CompanyReader, question: ComparableQuestion): Promise<Comparison> {
-	const flat = await ask(reader, question, "flat", {}, MAX_ROWS);
-	const normalized = await ask(reader, question, "normalized", {}, MAX_ROWS);
+async function compare(db: TenantDb, question: ComparableQuestion): Promise<Comparison> {
+	const flat = await ask(db, question, "flat", {}, MAX_ROWS);
+	const normalized = await ask(db, question, "normalized", {}, MAX_ROWS);
 	const byName = (rows: Row[]) => new Map(rows.map((row) => [String(row[COMPARABLE[question]]), Number(row.revenue)]));
 	const [old, now] = [byName(flat), byName(normalized)];
 	const rows = [...new Set([...now.keys(), ...old.keys()])].map((name) => {
@@ -62,7 +62,7 @@ async function compare(reader: CompanyReader, question: ComparableQuestion): Pro
 		return { name, flatRevenue, normalizedRevenue, same: flatRevenue === normalizedRevenue };
 	});
 
-	const update = await reader.rows<Comparison["anomalies"]["update"][number]>(
+	const update = await db.query<Comparison["anomalies"]["update"][number]>(
 		`SELECT min(s.name) AS customer, json_agg(json_build_object('city', s.city, 'rows', s.n) ORDER BY s.n DESC, s.city) AS "citiesInSpreadsheet",
 			(SELECT city FROM customers WHERE org_id = $1 AND email = s.email) AS "cityNow"
 		 FROM (SELECT customer_email AS email, customer_city AS city, min(customer_name) AS name, count(*)::int AS n
@@ -70,17 +70,17 @@ async function compare(reader: CompanyReader, question: ComparableQuestion): Pro
 		 GROUP BY s.email HAVING count(*) > 1 ORDER BY customer, s.email LIMIT $2`,
 		MAX_EXAMPLES,
 	);
-	const lostCustomers = await reader.rows<{ name: string }>(
+	const lostCustomers = await db.query<{ name: string }>(
 		`SELECT min(customer_name) AS name FROM staging.flat_sales WHERE org_id = $1
 		 GROUP BY customer_email HAVING count(DISTINCT order_number) = 1 ORDER BY 1 LIMIT $2`,
 		MAX_EXAMPLES,
 	);
-	const lostProducts = await reader.rows<{ name: string }>(
+	const lostProducts = await db.query<{ name: string }>(
 		`SELECT p.name FROM staging.flat_sales CROSS JOIN LATERAL unnest(string_to_array(product_name, ', ')) AS p (name) WHERE org_id = $1
 		 GROUP BY 1 HAVING count(DISTINCT order_number) = 1 ORDER BY 1 LIMIT $2`,
 		MAX_EXAMPLES,
 	);
-	const [lists] = await reader.rows<{ n: number }>("SELECT count(*)::int AS n FROM staging.flat_sales WHERE org_id = $1 AND product_name LIKE '%, %'");
+	const [lists] = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM staging.flat_sales WHERE org_id = $1 AND product_name LIKE '%, %'");
 
 	return {
 		question,
@@ -109,7 +109,7 @@ export function registerCompareDesigns(server: McpServer, identity: Identity): v
 		async ({ question }) => {
 			let output: Comparison;
 			try {
-				output = await readCompanyData(identity, (reader) => compare(reader, question));
+				output = await forTenant(identity, (db) => compare(db, question));
 			} catch (error) {
 				return databaseUnavailable("compare_designs", error);
 			}

@@ -1,13 +1,14 @@
 import { describe, expect, inject, it } from "vitest";
 import { CONNECTOR_ROLE } from "../db/connector.ts";
-import { withDatabase } from "../src/db/client.ts";
+import { setTenant, withDatabase } from "../src/db/client.ts";
 
 const asOwner = async (sql: string, ...values: unknown[]) => (await withDatabase(inject("databaseUrl"), (db) => db.query(sql, values))).rows;
 /** Runs one command as the server's role and undoes it, whatever happens. */
-const asServer = (sql: string) =>
+const asServer = (sql: string, company?: string) =>
 	withDatabase(inject("connectorUrl"), async (db) => {
 		await db.query("BEGIN");
 		try {
+			if (company) await setTenant(db, company);
 			return await db.query(sql);
 		} finally {
 			await db.query("ROLLBACK");
@@ -61,11 +62,10 @@ describe("the role the server uses", () => {
 		await expect(asServer(sql)).rejects.toThrow(/permission denied|must be owner/);
 	});
 
-	it("can add an order", async () => {
-		const { rowCount } = await asServer(
-			"INSERT INTO orders (org_id, order_number, customer_id, order_date) SELECT org_id, 'TEST-1', customer_id, '2026-12-30' FROM customers LIMIT 1",
-		);
-		expect(rowCount).toBe(1);
+	it("can add an order for the company that is set, and for no other", async () => {
+		const add = "INSERT INTO orders (org_id, order_number, customer_id, order_date) VALUES ('demo-company', 'TEST-1', (SELECT min(customer_id) FROM customers), '2026-12-30')";
+		expect((await asServer(add, "demo-company")).rowCount).toBe(1);
+		for (const company of ["another-company", undefined]) await expect(asServer(add, company)).rejects.toThrow("row-level security");
 	});
 });
 

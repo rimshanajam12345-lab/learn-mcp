@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { readCompanyData } from "../src/db/company-data.ts";
-import { withDatabase } from "../src/db/client.ts";
+import { forTenant } from "../src/db/for-tenant.ts";
+import { setTenant, withDatabase } from "../src/db/client.ts";
 import { QUESTION_NAMES } from "../src/sales/questions.ts";
 import { TABLES } from "../src/tools/describe-schema.ts";
 import { migrate } from "./auth.ts";
@@ -200,11 +200,20 @@ describe("reading a company's data", () => {
 	const identity = () => ({ userId: "u", orgId, role: "member" as const });
 
 	it("can't change anything, because Postgres refuses", async () => {
-		await expect(readCompanyData(identity(), (r) => r.rows("DELETE FROM order_items WHERE org_id = $1"))).rejects.toThrow("read-only transaction");
+		await expect(forTenant(identity(), (db) => db.query("DELETE FROM order_items WHERE org_id = $1"))).rejects.toThrow("read-only transaction");
 	});
 
-	it("refuses a query that forgets the company", async () => {
-		await expect(readCompanyData(identity(), (r) => r.rows("SELECT name FROM customers"))).rejects.toThrow("not limited to the caller's company");
+	it("forgets the company when the transaction ends, so a shared connection can't leak it", async () => {
+		await withDatabase(ownerUrl, async (db) => {
+			const company = async () => (await db.query("SELECT current_setting('app.tenant_id', true) AS company")).rows[0].company as string | null;
+			for (const end of ["COMMIT", "ROLLBACK"]) {
+				await db.query("BEGIN");
+				await setTenant(db, orgId);
+				expect(await company()).toBe(orgId);
+				await db.query(end);
+				expect(await company()).toBeFalsy();
+			}
+		});
 	});
 
 	it("turns a database failure into a plain message, and logs the real one", async () => {
@@ -215,7 +224,7 @@ describe("reading a company's data", () => {
 			expect(result.isError).toBe(true);
 			expect(result.content[0]?.text).toContain("could not be reached");
 			expect(JSON.stringify(result)).not.toContain("internal detail");
-			expect(log).toHaveBeenCalledWith(`${tool}: Postgres error`, expect.any(Error));
+			expect(log).toHaveBeenCalledWith(`${tool}: database error`, { message: "internal detail" });
 		}
 	});
 });

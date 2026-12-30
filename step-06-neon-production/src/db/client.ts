@@ -25,3 +25,12 @@ export async function withDatabase<T>(connectionString: string, work: (db: Clien
 		await db.end().catch((error: Error) => console.error("postgres: could not close:", error.message));
 	}
 }
+
+/**
+ * Tells the row-level security policies which company this transaction is for. Call it right
+ * after BEGIN: the last argument, true, makes Postgres forget the company at the end of the
+ * transaction. The company is sent as a value, so it can never become part of the SQL.
+ */
+export async function setTenant(db: Client, orgId: string): Promise<void> {
+	await db.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
+}

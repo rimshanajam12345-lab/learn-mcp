@@ -13,10 +13,18 @@ import { migratedDatabase } from "./database.ts";
 export async function useOwnDatabase(work: (db: Client) => Promise<unknown>): Promise<string> {
 	const url = await migratedDatabase();
 	await withDatabase(url, work);
+	useDatabaseAs("connector", url);
+	return url;
+}
+
+/**
+ * Chooses the role the Worker connects as. "owner" is only for test/query-check.test.ts: that
+ * role skips row-level security, so only the queries themselves keep the companies apart.
+ */
+export function useDatabaseAs(role: "connector" | "owner", url: string): void {
 	const connector = new URL(inject("connectorUrl"));
 	connector.pathname = new URL(url).pathname;
-	(env as { HYPERDRIVE: Pick<Hyperdrive, "connectionString"> }).HYPERDRIVE = { connectionString: connector.href };
-	return url;
+	(env as { HYPERDRIVE: Pick<Hyperdrive, "connectionString"> }).HYPERDRIVE = { connectionString: role === "owner" ? url : connector.href };
 }
 
 export const demoSalesFor = (orgId: string) => (db: Client) => seedCompany(db, orgId);

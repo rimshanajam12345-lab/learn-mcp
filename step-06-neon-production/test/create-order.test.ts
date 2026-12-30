@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { withDatabase } from "../src/db/client.ts";
-import { writeCompanyData } from "../src/db/company-data.ts";
 import { addCompany, addMember, migrate } from "./auth.ts";
 import { connect, mockClaude, newPerson, type Person } from "./connect.ts";
 import { callTool, useToken } from "./mcp.ts";
@@ -136,7 +135,8 @@ describe("an order that fails", () => {
 		const text = await refused(args);
 		expect(text).toContain("same order_key");
 		expect(text).not.toMatch(/break_halfway|constraint/i);
-		expect(log).toHaveBeenCalledWith("create_order: Postgres error", expect.any(Error));
+		// The log names the rule, and holds nothing of the row that broke it.
+		expect(log).toHaveBeenCalledWith("create_order: database error", { code: "23514", table: "order_items", constraint: "break_halfway" });
 
 		await asOwner("ALTER TABLE order_items DROP CONSTRAINT break_halfway");
 		expect((await save(args)).already_saved).toBe(false);
@@ -186,12 +186,5 @@ describe("another company", () => {
 		const own = await save({ ...args, customer: "Secret Customer", items: [{ product: "Secret Product", quantity: 1 }] }, otherToken);
 		expect(own).toMatchObject({ already_saved: false, customer: "Secret Customer", order_number: "ORD-1001" });
 		expect(await orderCount()).toBe(count);
-	});
-});
-
-describe("writing a company's data", () => {
-	it("refuses an INSERT that doesn't start with the caller's company", async () => {
-		const identity = { userId: "u", orgId: "ali-traders", role: "member" as const };
-		await expect(writeCompanyData(identity, (w) => w.insert("INSERT INTO orders (order_number, org_id) VALUES ('X', 'blue-boxes')"))).rejects.toThrow("does not start with the caller's company");
 	});
 });

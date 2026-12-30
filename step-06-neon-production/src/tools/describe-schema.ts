@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity.ts";
-import { type CompanyReader, readCompanyData } from "../db/company-data.ts";
+import { forTenant, type TenantDb } from "../db/for-tenant.ts";
 import { databaseUnavailable, READ_ONLY } from "./errors.ts";
 
 // The names go into SQL below, so they are fixed here and never come from a caller.
@@ -29,21 +29,21 @@ const DescribeSchemaOutput = z.object({
 type Schema = z.infer<typeof DescribeSchemaOutput>;
 
 /** Read from the database itself, so the description can't fall behind the migrations. */
-async function describe(reader: CompanyReader): Promise<Schema> {
+async function describe(db: TenantDb): Promise<Schema> {
 	const names = Object.keys(TABLES) as (keyof typeof TABLES)[];
-	const columns = await reader.catalog<{ table: string; name: string; type: string; required: boolean }>(
+	const columns = await db.catalog<{ table: string; name: string; type: string; required: boolean }>(
 		`SELECT t.name AS table, a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS required
 		 FROM unnest($1::text[]) AS t (name) JOIN pg_attribute AS a ON a.attrelid = t.name::regclass
 		 WHERE a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`,
 		names,
 	);
-	const rules = await reader.catalog<{ table: string; rule: string }>(
+	const rules = await db.catalog<{ table: string; rule: string }>(
 		`SELECT t.name AS table, pg_get_constraintdef(k.oid) AS rule
 		 FROM unnest($1::text[]) AS t (name) JOIN pg_constraint AS k ON k.conrelid = t.name::regclass
 		 WHERE k.contype IN ('p', 'f', 'u', 'c') ORDER BY position(k.contype::text IN 'pfuc'), k.conname`,
 		names,
 	);
-	const counts = await reader.rows<{ table: string; n: number }>(
+	const counts = await db.query<{ table: string; n: number }>(
 		names.map((name) => `SELECT '${name}' AS table, count(*)::int AS n FROM ${name} WHERE org_id = $1`).join(" UNION ALL "),
 	);
 	return {
@@ -71,7 +71,7 @@ export function registerDescribeSchema(server: McpServer, identity: Identity): v
 		async () => {
 			let output: Schema;
 			try {
-				output = await readCompanyData(identity, describe);
+				output = await forTenant(identity, describe);
 			} catch (error) {
 				return databaseUnavailable("describe_schema", error);
 			}
