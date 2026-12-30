@@ -28,7 +28,7 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
 		{
 			title: "List my company's members (admins only)",
 			description:
-				"List the people in the user's own company on this sales server, with each person's name, email and role (admin or member). Use this when a company admin asks who is in their company, who has access, or who the admins are. Only company admins can use it; anyone else gets a 403 error. It always covers the company this connection was made for and can't show another one. These are the people who can sign in, not the customers who buy: for customers, use answer_business_question.",
+				"List the people in the user's own company on this sales server, with each person's name, email and role (admin or member). Use this when a company admin asks who is in their company, who has access, or who the admins are. Only company admins can use it; anyone else gets a 403 error. It always covers the company this connection was made for and can't show another one. These are the people who can sign in, not the customers who buy: for customers, use get_sales_summary.",
 			inputSchema: ListCompanyMembersInput,
 			outputSchema: ListCompanyMembersOutput,
 			annotations: READ_ONLY,

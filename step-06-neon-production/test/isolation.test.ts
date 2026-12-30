@@ -23,6 +23,8 @@ const CALLS: [string, Record<string, unknown>][] = [
 	...QUESTION_NAMES.map((question): [string, Record<string, unknown>] => ["answer_business_question", { question, limit: 50 }]),
 	["answer_business_question", { question: "customers_without_orders", from: "2027-01-01", limit: 50 }], // lists every customer
 	["answer_business_question", { question: "products_without_sales", from: "2027-01-01", limit: 50 }], // and every product
+	["list_orders", {}],
+	...["month", "product", "customer"].map((by): [string, Record<string, unknown>] => ["get_sales_summary", { by, limit: 50 }]),
 	...(Object.keys(COMPARABLE) as string[]).map((question): [string, Record<string, unknown>] => ["compare_designs", { question }]),
 ];
 /** Everything one caller can get out of the sales tools, as one text. */
@@ -72,6 +74,15 @@ describe("sales are private to one company", () => {
 	it("ignores a company the caller tries to pass in", async () => {
 		const own = await everything(ayeshaToken);
 		expect(await everything(ayeshaToken, { orgId: "blue-boxes", org_id: "blue-boxes", company: "blue-boxes" })).toBe(own);
+	});
+
+	it("gives another company's cursor or customer name nothing but the caller's own orders", async () => {
+		const page = await callTool("list_orders", { limit: 1 }, ayeshaToken);
+		const { nextCursor } = page.structuredContent as { nextCursor: string };
+		const borrowed = JSON.stringify(await callTool("list_orders", { cursor: nextCursor }, bilalToken));
+		expect(borrowed).toContain("SECRET-1");
+		expect(borrowed).not.toContain("ORD-");
+		expect((await callTool("list_orders", { customer: "secret" }, ayeshaToken)).structuredContent).toEqual({ currency: "USD", matching: 0, orders: [] });
 	});
 
 	it("counts only the caller's own rows in describe_schema", async () => {

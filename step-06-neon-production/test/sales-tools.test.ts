@@ -59,17 +59,17 @@ afterEach(() => {
 });
 
 describe("the list of tools", () => {
-	it("has the three sales tools, marked read-only, and none that takes SQL or a company", async () => {
+	it("has the five sales tools, marked read-only, and none that takes SQL or a company", async () => {
 		type Tool = { name: string; annotations: object; inputSchema: { properties?: Record<string, { enum?: string[] }> } };
 		const { tools } = (await rpc<{ tools: Tool[] }>("tools/list", {})).result!;
-		expect(tools.map((t) => t.name).sort()).toEqual(["answer_business_question", "compare_designs", "describe_schema", "list_company_members"]);
+		expect(tools.map((t) => t.name).sort()).toEqual(["answer_business_question", "compare_designs", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
 		for (const tool of tools) {
 			expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
 			for (const input of Object.keys(tool.inputSchema.properties ?? {})) expect(input).not.toMatch(/sql|query|org|user|company|tenant/i);
 		}
 		const questions = tools.find((t) => t.name === "answer_business_question")!.inputSchema.properties!.question!.enum;
 		expect(questions).toEqual(QUESTION_NAMES);
-		expect(questions).toHaveLength(10);
+		expect(questions).toHaveLength(7);
 	});
 });
 
@@ -92,13 +92,10 @@ describe("describe_schema", () => {
 });
 
 describe("answer_business_question", () => {
-	it("adds up revenue by month, category, city, product and customer as the sheet does", async () => {
+	it("adds up revenue by category, city and order as the sheet does", async () => {
 		const expected = {
-			monthly_revenue: ["month", totals(lines, (l) => l.date.slice(0, 7)).sort(([a], [b]) => (a < b ? 1 : -1))],
 			revenue_by_category: ["category", totals(lines, (l) => l.category)],
 			revenue_by_city: ["city", totals(lines, (l) => l.city)],
-			top_products: ["product", totals(lines, (l) => l.product)],
-			best_customers: ["customer", totals(lines, (l) => l.customer)],
 			largest_orders: ["order_number", totals(lines, (l) => l.order).slice(0, 50)],
 		} as const;
 		for (const [question, [key, rows]] of Object.entries(expected)) {
@@ -133,22 +130,22 @@ describe("answer_business_question", () => {
 	});
 
 	it("says when there are more rows", async () => {
-		const few = await answer({ question: "top_products", limit: 3 });
+		const few = await answer({ question: "largest_orders", limit: 3 });
 		expect(few.rows).toHaveLength(3);
 		expect(few.more).toBe(true);
 		expect(few.text).toContain("There are more rows");
-		expect((await answer({ question: "top_products", limit: 14 })).more).toBe(false);
+		expect((await answer({ question: "revenue_by_category", limit: 5 })).more).toBe(false);
 	});
 
 	it("tells an empty period, a good empty answer and a company with no data apart", async () => {
-		const before = await answer({ question: "monthly_revenue", to: "2025-12-31" });
+		const before = await answer({ question: "revenue_by_city", to: "2025-12-31" });
 		expect(before.rows).toEqual([]);
 		expect(before.text).toContain("the answer is zero");
 		expect(before.salesRecorded).toEqual({ first: "2026-01-02", last: "2026-12-19" });
 
 		expect((await answer({ question: "products_without_sales" })).text).toContain("Every product in the catalog was sold");
 
-		const none = await answer({ question: "monthly_revenue" }, emptyToken);
+		const none = await answer({ question: "revenue_by_city" }, emptyToken);
 		expect(none.salesRecorded).toBeNull();
 		expect(none.text).toContain("no sales on record yet");
 	});
@@ -157,13 +154,14 @@ describe("answer_business_question", () => {
 		const query = vi.spyOn((await import("pg")).Client.prototype, "query");
 		for (const args of [
 			{ question: "SELECT * FROM customers" },
-			{ question: "monthly_revenue; DROP TABLE orders" },
+			{ question: "revenue_by_city; DROP TABLE orders" },
 			{ question: "toString" },
+			{ question: "period_total" }, // only get_sales_summary uses this one
 			{},
-			{ question: "monthly_revenue", from: "2026-01-01'; DROP TABLE orders; --" },
-			{ question: "monthly_revenue", from: "2026-02-30" },
-			{ question: "monthly_revenue", from: "2026-02-01", to: "2026-01-01" },
-			{ question: "monthly_revenue", limit: 1000 },
+			{ question: "revenue_by_city", from: "2026-01-01'; DROP TABLE orders; --" },
+			{ question: "revenue_by_city", from: "2026-02-30" },
+			{ question: "revenue_by_city", from: "2026-02-01", to: "2026-01-01" },
+			{ question: "revenue_by_city", limit: 1000 },
 		]) {
 			expect((await callTool("answer_business_question", args)).isError, JSON.stringify(args)).toBe(true);
 		}
@@ -212,7 +210,7 @@ describe("reading a company's data", () => {
 	it("turns a database failure into a plain message, and logs the real one", async () => {
 		const log = vi.spyOn(console, "error").mockImplementation(() => {});
 		vi.spyOn((await import("pg")).Client.prototype, "connect").mockImplementation(() => Promise.reject(new Error("internal detail")));
-		for (const [tool, args] of [["describe_schema", {}], ["answer_business_question", { question: "top_products" }], ["compare_designs", {}]] as const) {
+		for (const [tool, args] of [["describe_schema", {}], ["answer_business_question", { question: "revenue_by_city" }], ["list_orders", {}], ["get_sales_summary", { by: "month" }], ["compare_designs", {}]] as const) {
 			const result = await callTool(tool, args);
 			expect(result.isError).toBe(true);
 			expect(result.content[0]?.text).toContain("could not be reached");

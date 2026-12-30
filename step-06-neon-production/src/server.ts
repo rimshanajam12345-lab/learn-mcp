@@ -3,7 +3,9 @@ import type { Identity } from "./auth/identity.ts";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question.ts";
 import { registerCompareDesigns } from "./tools/compare-designs.ts";
 import { registerDescribeSchema } from "./tools/describe-schema.ts";
+import { registerGetSalesSummary } from "./tools/get-sales-summary.ts";
 import { registerListCompanyMembers } from "./tools/list-company-members.ts";
+import { registerListOrders } from "./tools/list-orders.ts";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once for every
@@ -27,6 +29,8 @@ export function createServer(identity: Identity): McpServer {
 
 	// Read-only, and always inside the caller's own company.
 	registerDescribeSchema(server, identity);
+	registerListOrders(server, identity);
+	registerGetSalesSummary(server, identity);
 	registerAnswerBusinessQuestion(server, identity);
 	registerCompareDesigns(server, identity);
 

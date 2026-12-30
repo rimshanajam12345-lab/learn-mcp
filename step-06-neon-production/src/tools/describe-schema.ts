@@ -63,7 +63,7 @@ export function registerDescribeSchema(server: McpServer, identity: Identity): v
 		{
 			title: "Describe the sales database",
 			description:
-				"Explain how the user's sales database is built: its tables, columns, primary and foreign keys and rules, and how many rows the user's company has in each table. Use this when the user asks how the data is organized, what is stored, how tables are related, or why the design looks the way it does. It returns no sales figures: for those, use answer_business_question. To show what was wrong with the old spreadsheet, use compare_designs.",
+				"Explain how the user's sales database is built: its tables, columns, primary and foreign keys and rules, and how many rows the user's company has in each table. Use this when the user asks how the data is organized, what is stored, how tables are related, or why the design looks the way it does. It returns no sales figures: for those, use get_sales_summary or answer_business_question. To show what was wrong with the old spreadsheet, use compare_designs.",
 			inputSchema: z.object({}),
 			outputSchema: DescribeSchemaOutput,
 			annotations: READ_ONLY,

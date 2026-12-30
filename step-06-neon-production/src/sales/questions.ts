@@ -37,6 +37,7 @@ const FLAT_LINES = `
 // Added up exactly as numeric, and turned into a JSON number only at the end.
 const REVENUE = "round(sum(quantity * unit_price), 2)::float8 AS revenue";
 const ORDERS = "count(DISTINCT order_number)::int AS orders";
+const UNITS = "coalesce(sum(quantity), 0)::int AS units";
 
 type Question = {
 	/** What it answers, written for the model. */
@@ -48,12 +49,12 @@ type Question = {
 
 const NO_SALES = "There were no sales in this period, so the answer is zero.";
 
-/** The ten questions. Each is a fixed query that people have read. The model picks a name and never writes SQL. */
+/** The named questions. Each is a fixed query that people have read. The model picks a name and never writes SQL. */
 export const QUESTIONS = {
 	monthly_revenue: {
-		about: "revenue and number of orders for each month, newest month first",
+		about: "orders, units and revenue for each month, newest month first",
 		whenEmpty: NO_SALES,
-		sql: `SELECT to_char(order_date, 'YYYY-MM') AS month, ${ORDERS}, ${REVENUE} FROM lines GROUP BY 1 ORDER BY 1 DESC`,
+		sql: `SELECT to_char(order_date, 'YYYY-MM') AS name, ${ORDERS}, ${UNITS}, ${REVENUE} FROM lines GROUP BY 1 ORDER BY 1 DESC`,
 	},
 	revenue_by_category: {
 		about: "units sold and revenue for each product category",
@@ -66,15 +67,20 @@ export const QUESTIONS = {
 		sql: `SELECT customer_city AS city, count(DISTINCT customer_email)::int AS customers, ${ORDERS}, ${REVENUE} FROM lines GROUP BY 1 ORDER BY revenue DESC, 1`,
 	},
 	top_products: {
-		about: "the products that brought in the most revenue, with units sold",
+		about: "the products that brought in the most revenue, with orders and units sold",
 		whenEmpty: NO_SALES,
-		sql: `SELECT product_name AS product, sum(quantity)::int AS units, ${REVENUE} FROM lines GROUP BY 1 ORDER BY revenue DESC, 1`,
+		sql: `SELECT product_name AS name, ${ORDERS}, ${UNITS}, ${REVENUE} FROM lines GROUP BY 1 ORDER BY revenue DESC, 1`,
 	},
 	best_customers: {
-		about: "the customers who spent the most, with their number of orders",
+		about: "the customers who spent the most, with orders and units",
 		whenEmpty: NO_SALES,
 		// Grouped by email as well, because two customers may share a name.
-		sql: `SELECT customer_name AS customer, ${ORDERS}, ${REVENUE} FROM lines GROUP BY customer_email, customer_name ORDER BY revenue DESC, customer_email`,
+		sql: `SELECT customer_name AS name, customer_email AS email, ${ORDERS}, ${UNITS}, ${REVENUE} FROM lines GROUP BY customer_email, customer_name ORDER BY revenue DESC, customer_email`,
+	},
+	period_total: {
+		about: "orders, units and revenue of the whole period (one row)",
+		whenEmpty: NO_SALES,
+		sql: `SELECT ${ORDERS}, ${UNITS}, coalesce(round(sum(quantity * unit_price), 2), 0)::float8 AS revenue FROM lines`,
 	},
 	largest_orders: {
 		about: "the single orders with the highest value, with their date and customer",
@@ -108,14 +114,23 @@ export const QUESTIONS = {
 } satisfies Record<string, Question>;
 
 export type QuestionName = keyof typeof QUESTIONS;
-export const QUESTION_NAMES = Object.keys(QUESTIONS) as [QuestionName, ...QuestionName[]];
+
+/** What get_sales_summary can total by, and the question behind each. */
+export const SUMMARIES = { month: "monthly_revenue", product: "top_products", customer: "best_customers" } as const;
+export type SummaryRow = { name: string; email?: string; orders: number; units: number; revenue: number };
+
+// The questions of answer_business_question. Those behind get_sales_summary are left out,
+// so the model never has to choose between two tools that give the same figures.
+type AnswerName = Exclude<QuestionName, (typeof SUMMARIES)[keyof typeof SUMMARIES] | "period_total">;
+const elsewhere: string[] = [...Object.values(SUMMARIES), "period_total"];
+export const QUESTION_NAMES = Object.keys(QUESTIONS).filter((name) => !elsewhere.includes(name)) as [AnswerName, ...AnswerName[]];
 
 /** The questions the flat sheet can answer too, with the column that names each row. */
-export const COMPARABLE = { revenue_by_city: "city", revenue_by_category: "category", top_products: "product", monthly_revenue: "month" } as const;
+export const COMPARABLE = { revenue_by_city: "city", revenue_by_category: "category", top_products: "name", monthly_revenue: "name" } as const;
 export type ComparableQuestion = keyof typeof COMPARABLE;
 
 /** Runs one named question on the normalized tables, or on the flat sheet. */
-export function ask(reader: CompanyReader, question: QuestionName, design: "normalized" | "flat", period: Period, limit: number): Promise<Row[]> {
+export function ask<R extends object = Row>(reader: CompanyReader, question: QuestionName, design: "normalized" | "flat", period: Period, limit: number): Promise<R[]> {
 	const lines = design === "flat" ? FLAT_LINES : NORMALIZED_LINES;
-	return reader.rows<Row>(`${lines} ${QUESTIONS[question].sql} LIMIT $4`, period.from ?? null, period.to ?? null, limit);
+	return reader.rows<R>(`${lines} ${QUESTIONS[question].sql} LIMIT $4`, period.from ?? null, period.to ?? null, limit);
 }

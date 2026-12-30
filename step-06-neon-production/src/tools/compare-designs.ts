@@ -101,7 +101,7 @@ export function registerCompareDesigns(server: McpServer, identity: Identity): v
 		{
 			title: "Compare the old spreadsheet with the new tables",
 			description:
-				"Run one question on both the old flat sales spreadsheet and the new normalized tables of the user's own company, show where the answers differ, and list the problems the spreadsheet causes (update, insert and delete anomalies). Use this when the user asks why the spreadsheet was replaced, why it gave a customer two different cities, why an old report disagrees with a new one, or what normalizing the data fixed. For an ordinary sales figure use answer_business_question, because the spreadsheet's numbers can be wrong. It changes nothing.",
+				"Run one question on both the old flat sales spreadsheet and the new normalized tables of the user's own company, show where the answers differ, and list the problems the spreadsheet causes (update, insert and delete anomalies). Use this when the user asks why the spreadsheet was replaced, why it gave a customer two different cities, why an old report disagrees with a new one, or what normalizing the data fixed. For an ordinary sales figure use get_sales_summary or answer_business_question, because the spreadsheet's numbers can be wrong. It changes nothing.",
 			inputSchema: CompareInput,
 			outputSchema: CompareOutput,
 			annotations: READ_ONLY,

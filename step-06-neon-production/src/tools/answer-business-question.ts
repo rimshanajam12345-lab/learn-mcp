@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Identity } from "../auth/identity.ts";
 import { readCompanyData } from "../db/company-data.ts";
 import { ask, QUESTION_NAMES, QUESTIONS, type Row } from "../sales/questions.ts";
-import { databaseUnavailable, READ_ONLY, toolError } from "./errors.ts";
+import { backwardsPeriod, databaseUnavailable, READ_ONLY, toolError } from "./errors.ts";
 
 const AnswerInput = z.object({
 	question: z
@@ -35,13 +35,13 @@ export function registerAnswerBusinessQuestion(server: McpServer, identity: Iden
 		{
 			title: "Answer a question about my sales",
 			description:
-				"Get figures from the sales of the user's own company: revenue by month, category or city, top products, best customers, largest orders, average order value, price changes, products that didn't sell and customers who stopped ordering. Use this whenever the user asks how the business is doing or wants a sales number, even if they don't name this server. Pick the closest question from the list, and set from and to when they mention a period. It can't run SQL or any other question: if none fits, say so and offer the closest one. It changes nothing.",
+				"Answer a question about the sales of the user's own company: revenue by category or city, largest orders, average order value, price changes, products that didn't sell and customers who stopped ordering. For totals by month, product or customer use get_sales_summary, and for a list of orders use list_orders. Pick the closest question from the list, and set from and to when they mention a period. It can't run SQL or any other question: if none fits, say so and offer the closest one. It changes nothing.",
 			inputSchema: AnswerInput,
 			outputSchema: AnswerOutput,
 			annotations: READ_ONLY,
 		},
 		async ({ question, from, to, limit }) => {
-			if (from && to && from > to) return toolError(`from (${from}) is after to (${to}). Swap the two dates and try again.`);
+			if (backwardsPeriod({ from, to })) return toolError(backwardsPeriod({ from, to })!);
 
 			let found: Row[];
 			let salesRecorded: { first: string; last: string } | null;

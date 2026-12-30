@@ -13,6 +13,11 @@ export function toolError(text: string): CallToolResult {
 	return { isError: true, content: [{ type: "text", text }] };
 }
 
+/** Says what is wrong with a period that ends before it starts, or gives null. */
+export function backwardsPeriod({ from, to }: { from?: string; to?: string }): string | null {
+	return from && to && from > to ? `from (${from}) is after to (${to}). Swap the two dates and try again.` : null;
+}
+
 /**
  * For a failure in Postgres itself. The model gets a plain message with a next step;
  * the real error goes to the Worker's logs for the developer, not into the conversation.
