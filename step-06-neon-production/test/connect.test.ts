@@ -21,7 +21,7 @@ describe("connecting an app", () => {
 		expect(consent.pathname).toBe("/consent"); // one company, so no company question
 
 		const html = await (await browser.fetch(consent.href)).text();
-		for (const text of ["claude.ai", "Sana &lt;b&gt;&#39;s company", "sana@example.com", "Read your company&#39;s sales figures"]) expect(html).toContain(text);
+		for (const text of ["claude.ai", "Sana &lt;b&gt;&#39;s company", "sana@example.com", "See your company&#39;s sales and add new orders"]) expect(html).toContain(text);
 		expect(html).not.toContain("<b>");
 
 		const done = await urlOf(await browser.post("/oauth2/consent", { accept: true, ...signed(consent) }));

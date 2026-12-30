@@ -59,12 +59,12 @@ afterEach(() => {
 });
 
 describe("the list of tools", () => {
-	it("has the five sales tools, marked read-only, and none that takes SQL or a company", async () => {
+	it("has the six sales tools, only create_order can write, and none takes SQL or a company", async () => {
 		type Tool = { name: string; annotations: object; inputSchema: { properties?: Record<string, { enum?: string[] }> } };
 		const { tools } = (await rpc<{ tools: Tool[] }>("tools/list", {})).result!;
-		expect(tools.map((t) => t.name).sort()).toEqual(["answer_business_question", "compare_designs", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
+		expect(tools.map((t) => t.name).sort()).toEqual(["answer_business_question", "compare_designs", "create_order", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
 		for (const tool of tools) {
-			expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+			expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: tool.name !== "create_order", destructiveHint: false, idempotentHint: true });
 			for (const input of Object.keys(tool.inputSchema.properties ?? {})) expect(input).not.toMatch(/sql|query|org|user|company|tenant/i);
 		}
 		const questions = tools.find((t) => t.name === "answer_business_question")!.inputSchema.properties!.question!.enum;

@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { Identity } from "./auth/identity.ts";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question.ts";
 import { registerCompareDesigns } from "./tools/compare-designs.ts";
+import { registerCreateOrder } from "./tools/create-order.ts";
 import { registerDescribeSchema } from "./tools/describe-schema.ts";
 import { registerGetSalesSummary } from "./tools/get-sales-summary.ts";
 import { registerListCompanyMembers } from "./tools/list-company-members.ts";
@@ -33,6 +34,10 @@ export function createServer(identity: Identity): McpServer {
 	registerGetSalesSummary(server, identity);
 	registerAnswerBusinessQuestion(server, identity);
 	registerCompareDesigns(server, identity);
+
+	// Adds orders, also only inside the caller's own company. Any member may use it: recording
+	// orders is everyday work for Stockroom's customers' staff.
+	registerCreateOrder(server, identity);
 
 	// Everyone sees this tool, but it refuses callers who are not company admins.
 	registerListCompanyMembers(server, identity);

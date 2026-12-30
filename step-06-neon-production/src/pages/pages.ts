@@ -9,7 +9,7 @@ const SCOPE_TEXT: Record<string, string> = {
 	profile: "See your name",
 	email: "See your email address",
 	offline_access: "Stay connected until you disconnect it",
-	sales: "Read your company's sales figures (it can't change them), and its member list if you are an admin",
+	sales: "See your company's sales and add new orders (it can't change or delete existing ones), and see its member list if you are an admin",
 };
 
 function signInPage(search: string): Response {
@@ -95,7 +95,7 @@ async function consentPage(auth: Auth, db: D1Database, request: Request, user: {
 	const scopes = (query.get("scope") ?? "").split(" ").filter(Boolean);
 	const org = escapeHtml(company.orgId);
 	return page(
-		"Allow this app to read your sales?",
+		"Allow this app to see your sales and add orders?",
 		`<dl>
 <dt>App</dt><dd>${escapeHtml(name)} ${verifiedHost ? `(from ${escapeHtml(verifiedHost)})` : "(this name is not verified)"}</dd>
 <dt>You will be sent to</dt><dd>${escapeHtml(describeRedirect(redirectUri))}</dd>
