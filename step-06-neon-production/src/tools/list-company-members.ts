@@ -53,7 +53,8 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
 			const count = output.members.length;
 			const header = count > 0 ? `${count} member${count === 1 ? "" : "s"}:` : "There are no more members.";
 			const lines = output.members.map((m) => `- ${m.name} <${m.email}>, ${m.role}`);
-			const more = output.nextCursor ? "\nThere are more members: call list_company_members again with the nextCursor." : "";
+			// Some apps show the model only this text, so the cursor has to be in here too.
+			const more = output.nextCursor ? `\nThere are more members. If the user wants them, call list_company_members again with this cursor: ${output.nextCursor}` : "";
 			return {
 				content: [{ type: "text", text: [header, ...lines].join("\n") + more }],
 				structuredContent: output,

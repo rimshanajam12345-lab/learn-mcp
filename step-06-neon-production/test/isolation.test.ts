@@ -141,6 +141,15 @@ describe("list_company_members", () => {
 		expect(second.structuredContent).toEqual({ members: [{ name: "Sana", email: "careem@example.com", role: "member" }] });
 	});
 
+	it("lets an app that reads only the text get the next page", async () => {
+		const first = await members(ayeshaToken, { limit: 1 });
+		const cursor = /this cursor: (\S+)$/m.exec(first.content[0]!.text)?.[1];
+		expect(cursor).toBe(first.structuredContent?.nextCursor);
+		const second = (await members(ayeshaToken, { limit: 1, cursor })).content[0]!.text;
+		expect(second).toContain("careem@example.com");
+		expect(second).not.toContain("this cursor");
+	});
+
 	it("answers a member who calls it directly with a clear 403", async () => {
 		const result = await members(careemToken);
 		expect(result.isError).toBe(true);

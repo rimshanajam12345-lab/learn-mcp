@@ -66,6 +66,7 @@ export function registerListOrders(server: McpServer, identity: Identity): void 
 			const orders = found.slice(0, limit);
 			const last = orders.at(-1);
 			const output = { currency: "USD" as const, matching, orders, ...(found.length > limit && last ? { nextCursor: toCursor(last) } : {}) };
+			// Some apps show the model only this text, so the cursor has to be in here too.
 			const text = [
 				orders.length > 0
 					? `${orders.length} of ${matching} matching orders, newest first (US dollars):`
@@ -73,7 +74,7 @@ export function registerListOrders(server: McpServer, identity: Identity): void 
 						? "There are no more orders after this page."
 						: "No orders match. Try a longer period or a shorter name, or leave a filter out.",
 				...orders.map(line),
-				...(output.nextCursor ? ["There are more orders. If the user wants them, call list_orders again with the same filters and the nextCursor."] : []),
+				...(output.nextCursor ? [`There are more orders. If the user wants them, call list_orders again with the same filters and this cursor: ${output.nextCursor}`] : []),
 			];
 			return { content: [{ type: "text", text: text.join("\n") }], structuredContent: output };
 		},

@@ -131,6 +131,20 @@ describe("list_orders", () => {
 		expect((await list({ product: "no such thing" })).text).toContain("No orders match");
 	});
 
+	it("lets an app that reads only the text get the next page", async () => {
+		const first = await list({ limit: 5 }, bigToken);
+		const cursor = /this cursor: (\S+)$/m.exec(first.text)?.[1];
+		expect(cursor).toBe(first.nextCursor);
+		const second = await list({ limit: 5, cursor }, bigToken);
+		expect(second.orders).toHaveLength(5);
+		expect(second.orders.filter((o) => first.orders.some((f) => f.order_number === o.order_number))).toEqual([]);
+
+		// The last page offers no cursor.
+		const page1 = await list();
+		expect(page1.text).toContain(`this cursor: ${page1.nextCursor}`);
+		expect((await list({ cursor: page1.nextCursor })).text).not.toContain("this cursor");
+	});
+
 	it("refuses a made-up cursor, a backwards period and more than 50, with a way forward", async () => {
 		const made = Buffer.from(JSON.stringify(["2026-01-01' OR 1=1 --", "x"])).toString("base64url");
 		for (const cursor of ["nonsense", made]) {
