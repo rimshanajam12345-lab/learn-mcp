@@ -17,8 +17,8 @@ export default defineConfig({
 					// The real migration files, applied to an empty local D1 by the sign-in tests.
 					TEST_MIGRATIONS: signInMigrations,
 				},
-				// The throwaway Postgres that test/postgres.ts starts for this run, as the connector role.
-				hyperdrives: { HYPERDRIVE: inject("connectorUrl") },
+				// Two databases on the throwaway Postgres that test/postgres.ts starts for this run, as the connector role.
+				hyperdrives: { HYPERDRIVE: inject("connectorUrl"), HYPERDRIVE_RETAILER: inject("dedicatedUrl") },
 			},
 		})),
 	],

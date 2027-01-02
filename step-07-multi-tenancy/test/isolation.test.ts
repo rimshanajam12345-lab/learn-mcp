@@ -72,8 +72,8 @@ describe("sales are private to one company", () => {
 
 	it("has one door to the business data: only forTenant opens a connection", () => {
 		const source = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
-		const opens = Object.keys(source).filter((file) => /withDatabase|HYPERDRIVE|from "pg"/.test(source[file]!));
-		expect(opens.sort()).toEqual(["../src/db/client.ts", "../src/db/for-tenant.ts"]);
+		const opens = Object.keys(source).filter((file) => /withDatabase|connectionString|from "pg"/.test(source[file]!));
+		expect(opens.sort()).toEqual(["../src/db/client.ts", "../src/db/for-tenant.ts", "../src/db/router.ts"]);
 	});
 
 	it("never shows one company's sales to another, whatever is asked", async () => {

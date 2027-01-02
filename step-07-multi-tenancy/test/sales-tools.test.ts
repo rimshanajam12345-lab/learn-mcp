@@ -197,7 +197,7 @@ describe("compare_designs", () => {
 });
 
 describe("reading a company's data", () => {
-	const tenant = () => ({ userId: "u", orgId, role: "member" as const, tier: "shared" as const, requestId: crypto.randomUUID(), app: "test" });
+	const tenant = () => ({ userId: "u", orgId, role: "member" as const, tier: "shared" as const, database: "HYPERDRIVE", requestId: crypto.randomUUID(), app: "test" });
 
 	it("can't change anything, because Postgres refuses", async () => {
 		await expect(forTenant(tenant(), (db) => db.query("DELETE FROM order_items WHERE org_id = $1"))).rejects.toThrow("read-only transaction");

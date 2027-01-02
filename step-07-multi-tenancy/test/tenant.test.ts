@@ -130,7 +130,7 @@ describe("losing access takes effect on the next call, with the same token", () 
 });
 
 describe("names that start with the company", () => {
-	const tenant: TenantContext = { orgId: "ali-traders", userId: "amna", role: "admin", tier: "shared", requestId: "5b1f0c9e-1111-4222-8333-444455556666", app: "test" };
+	const tenant: TenantContext = { orgId: "ali-traders", userId: "amna", role: "admin", tier: "shared", database: "HYPERDRIVE", requestId: "5b1f0c9e-1111-4222-8333-444455556666", app: "test" };
 	const other: TenantContext = { ...tenant, orgId: "blue-boxes" };
 
 	it("makes a key in storage that only one company can have", () => {

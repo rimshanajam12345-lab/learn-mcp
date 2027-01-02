@@ -27,6 +27,9 @@ export default defineConfig(({ mode }) => ({
 			// them between requests. Cloudflare holds the password, so none is needed here.
 			// cf dev skips Hyperdrive and connects to the step-07-dev branch, with the address in .env.
 			HYPERDRIVE: bindings.hyperdrive({ id: "1be7fadd0cc745828a507cb74613a87a" }),
+			// The big retailer's own database, in its own Neon project. Only a company whose tenants row
+			// names this binding is sent here (src/db/router.ts). Locally it is that project's dev branch.
+			HYPERDRIVE_RETAILER: bindings.hyperdrive({ id: "f4a2beb7eeac44d992711a12e0373ea7" }),
 		},
 	},
 }));

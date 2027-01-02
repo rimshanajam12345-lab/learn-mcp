@@ -63,7 +63,10 @@ export async function listCompanyMembers(
 /**
  * Gives a person their own company the first time they sign in, as its admin.
  *
- * Both ids are built from the user id and the two inserts run as one D1
+ * It starts on the shared tier. That is a choice made here, for a new and empty company, and not
+ * a guess about one that has lost its row.
+ *
+ * All ids are built from the user id and the three inserts run as one D1
  * transaction, so two sign-ins at the same moment still make one company.
  * Someone who already belongs to a company gets nothing new. The last condition
  * matters for safety: a person removed from this company by another admin must
@@ -75,8 +78,18 @@ export async function ensurePersonalCompany(db: D1Database, user: { id: string; 
 	await db.batch([
 		db
 			.prepare(
+				`INSERT INTO tenants (org_id, tier, database_binding)
+				 SELECT ?1, 'shared', 'HYPERDRIVE'
+				 WHERE NOT EXISTS (SELECT 1 FROM member WHERE userId = ?2)
+				   AND NOT EXISTS (SELECT 1 FROM organization WHERE id = ?1)
+				 ON CONFLICT DO NOTHING`,
+			)
+			.bind(orgId, user.id),
+		db
+			.prepare(
 				`INSERT INTO organization (id, name, slug, createdAt)
 				 SELECT ?1, ?2, ?1, ?3 WHERE NOT EXISTS (SELECT 1 FROM member WHERE userId = ?4)
+				   AND EXISTS (SELECT 1 FROM tenants WHERE org_id = ?1)
 				 ON CONFLICT DO NOTHING`,
 			)
 			.bind(orgId, `${user.name}'s company`, now, user.id),

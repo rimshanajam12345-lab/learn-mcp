@@ -1,7 +1,7 @@
-import { env } from "cloudflare:workers";
 import type { QueryResultRow } from "pg";
 import type { TenantContext } from "../tenant/context.ts";
 import { setTenant, withDatabase } from "./client.ts";
+import { connectionStringFor } from "./router.ts";
 
 /** What a tool may do with the database, inside one transaction of one company. */
 export type TenantDb = {
@@ -24,13 +24,16 @@ const BEGIN = {
  * Hyperdrive lends the same connection to the next request, nothing is left of it. Row-level
  * security then hides every other company's rows, also from a query that forgot to ask.
  *
+ * The router picks the company's database, shared or its own. Everything after that is the
+ * same for both, so a tool never learns which one it is using.
+ *
  * Tools still write org_id = $1 in every query. That is the first guard, the policies are the
  * second, and test/query-check.test.ts makes sure the first one is really there.
  *
  * If `work` throws, everything it did is undone.
  */
 export function forTenant<T>(tenant: TenantContext, work: (db: TenantDb) => Promise<T>, access: keyof typeof BEGIN = "read"): Promise<T> {
-	return withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
+	return withDatabase(connectionStringFor(tenant), async (db) => {
 		await db.query(BEGIN[access]);
 		try {
 			await setTenant(db, tenant.orgId);

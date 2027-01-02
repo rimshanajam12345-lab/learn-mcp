@@ -1,10 +1,16 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { type Auth, mcpResource } from "./auth.ts";
-import { resolveTenant } from "../tenant/context.ts";
+import { type Refusal, resolveTenant } from "../tenant/context.ts";
 
 /** What a token must allow before it can be used on /mcp. */
 export const REQUIRED_SCOPE = "sales";
+
+// Both are a plain 403: signing in again would not help, so the app isn't sent back to sign-in.
+const REFUSALS: Record<Refusal, string> = {
+	not_a_member: "403 Forbidden: you do not belong to the company this connection was made for. Ask a company admin to add you, then connect again.",
+	not_set_up: "403 Forbidden: your company's setup is not complete, please contact your admin.",
+};
 
 /** A refusal in the JSON-RPC shape MCP clients expect. */
 function refuse(status: number, message: string, headers: Record<string, string> = {}): Response {
@@ -25,7 +31,8 @@ function readableByBrowsers(response: Response): Response {
  * 1. requireMcpAuth checks the token in the Authorization header: our signature,
  *    not expired, made for exactly this /mcp address, with the "sales" scope. It
  *    answers 401 (or 403 for the scope) and says where to sign in.
- * 2. resolveTenant checks that the person still belongs to the token's company.
+ * 2. resolveTenant checks that the person still belongs to the token's company, and that the
+ *    server knows which database holds its data.
  *
  * Anything unexpected, such as D1 being down, is a refusal too.
  */
@@ -42,8 +49,7 @@ export async function protectMcp(
 			auth,
 			async (_request, claims) => {
 				const caller = await resolveTenant(env.DB, claims);
-				// A plain 403: signing in again would not help, so don't send the app back to sign-in.
-				if (caller === null) return refuse(403, "403 Forbidden: you do not belong to the company this connection was made for. Ask a company admin to add you, then connect again.");
+				if (typeof caller === "string") return refuse(403, REFUSALS[caller]);
 				admitted = caller;
 				return new Response(null, { status: 204 }); // never sent: the request goes on to serve() below
 			},

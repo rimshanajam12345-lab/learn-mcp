@@ -10,10 +10,10 @@ import { migratedDatabase } from "./database.ts";
  * `work` runs as the owner, and so does whoever uses the address this returns. The Worker
  * itself always connects as the connector role.
  */
-export async function useOwnDatabase(work: (db: Client) => Promise<unknown>): Promise<string> {
+export async function useOwnDatabase(work: (db: Client) => Promise<unknown>, binding?: string): Promise<string> {
 	const url = await migratedDatabase();
 	await withDatabase(url, work);
-	useDatabaseAs("connector", url);
+	useDatabaseAs("connector", url, binding);
 	return url;
 }
 
@@ -21,10 +21,10 @@ export async function useOwnDatabase(work: (db: Client) => Promise<unknown>): Pr
  * Chooses the role the Worker connects as. "owner" is only for test/query-check.test.ts: that
  * role skips row-level security, so only the queries themselves keep the companies apart.
  */
-export function useDatabaseAs(role: "connector" | "owner", url: string): void {
+export function useDatabaseAs(role: "connector" | "owner", url: string, binding = "HYPERDRIVE"): void {
 	const connector = new URL(inject("connectorUrl"));
 	connector.pathname = new URL(url).pathname;
-	(env as { HYPERDRIVE: Pick<Hyperdrive, "connectionString"> }).HYPERDRIVE = { connectionString: role === "owner" ? url : connector.href };
+	(env as unknown as Record<string, Pick<Hyperdrive, "connectionString">>)[binding] = { connectionString: role === "owner" ? url : connector.href };
 }
 
 export const demoSalesFor = (orgId: string) => (db: Client) => seedCompany(db, orgId);

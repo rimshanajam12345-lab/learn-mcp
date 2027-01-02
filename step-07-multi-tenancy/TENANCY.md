@@ -2,7 +2,7 @@
 
 Stockroom's customers are companies (tenants). One deployed server serves all of them. This page records how each company's data is kept apart, why, and what still has to be built.
 
-Status: decided on 2027-01-02. The plan below is built step by step: instruction 3 is done. The test results are added in instruction 7.
+Status: decided on 2027-01-02. The plan below is built step by step: instructions 3 and 4 are done, and the retailer's own Neon project is connected through its own Hyperdrive config. Nothing is deployed yet. The test results are added in instruction 7.
 
 ## The decision
 
@@ -54,14 +54,14 @@ The same is true of a dedicated database: the router must choose the right one e
 
 ## Every place this server touches company data
 
-**The tenant context** is `{ orgId, userId, role, tier }`, plus an ID for the request and the name of the app. It is worked out once for each request (`src/tenant/context.ts`) and handed to every tool. The company comes only from the verified token. No tool takes a company or user ID as input.
+**The tenant context** is `{ orgId, userId, role, tier, database }`, plus an ID for the request and the name of the app. It is worked out once for each request (`src/tenant/context.ts`) and handed to every tool. The company comes only from the verified token. No tool takes a company or user ID as input.
 
 | Place | Today | Plan |
 | --- | --- | --- |
-| **The caller** (`src/tenant/context.ts`, `src/auth/protect.ts`) | Company and user come from the token. Membership and role are read from D1 on every request. `tier` is always `shared` for now | The real tier comes from the `tenants` table (instruction 4) |
-| **Six sales tools** (`describe_schema`, `list_orders`, `get_sales_summary`, `answer_business_question`, `compare_designs`, `create_order`) | All take the tenant context and use `forTenant` | They never learn which tier they are on (instruction 4) |
+| **The caller** (`src/tenant/context.ts`, `src/auth/protect.ts`) | Company and user come from the token. Membership, role and the company's row in `tenants` are read from D1 on every request | No change |
+| **Six sales tools** (`describe_schema`, `list_orders`, `get_sales_summary`, `answer_business_question`, `compare_designs`, `create_order`) | All take the tenant context and use `forTenant`. A test checks that no tool's code mentions a tier or a database | No change |
 | **`list_company_members`** | Takes the tenant context, reads D1 for that company, and checks for an admin | No change |
-| **The database connection** (`src/db/for-tenant.ts`) | Always opens the one shared Hyperdrive config | A tenant router picks the shared or the dedicated config (instruction 4) |
+| **The database connection** (`src/db/router.ts`, `src/db/for-tenant.ts`) | The router picks the shared or the dedicated Hyperdrive config. The transaction, the company setting and row-level security are the same for both | No change. The retailer's own config is `HYPERDRIVE_RETAILER` |
 | **Page cursors** (`list_orders`, `list_company_members`) | Hold a place in a list, and no company. Someone else's cursor still reads only the caller's own rows | Stay as they are. A test already proves it for `list_orders`, and `list_company_members` gets one too (instruction 7) |
 | **`created_by` on orders** | The user ID from the tenant context | No change |
 | **Sign-in data in D1** (people, companies, memberships, approvals, sessions) | Each approval and token is for one company. Someone in two companies chooses one when connecting | No change to the choice. Invitations and removals are added (instruction 5) |
@@ -71,7 +71,7 @@ The same is true of a dedicated database: the router must choose the right one e
 | **Resources and prompts** | None | Any added later get the same tenant context |
 | **Cached answers** | The tool list is marked `private`, and Hyperdrive's cache is off | The same for every new Hyperdrive config |
 | **Limits** | Only sign-in is limited, by internet address. Nothing is limited by company | Left for step 11 (Durable Objects). Until then, one busy company can slow the others |
-| **Scripts** (`db:migrate`, `db:seed`, `db:connector`) | Each works on one Neon branch that is named by hand | One command runs the migrations on every tenant database (instruction 4) |
+| **Scripts** (`db:migrate`, `db:seed`, `db:connector`) | Each works on one database that is named by hand. `npm run db:migrate:all` runs the migrations on every company database in `db/databases.ts` | No change |
 | **Later background work** | None. The `TenantEnvelope` type is ready: `{ orgId, userId, requestId }` | Used from step 12 on. The person's role is looked up again when the work runs, so it is not in the envelope |
 
 ## What the retailer may manage itself
@@ -82,12 +82,35 @@ Decided on 2027-01-02, in Rim's words:
 
 So the retailer's staff work through this server and get no database login of their own. Today its tools can view sales and add orders. Changing a saved order would need a new tool.
 
-## Still to decide
+## A company with no `tenants` row
 
-**What happens to a company that has no row in the `tenants` table?** Treat it as shared, or refuse it? To decide in instruction 4.
+Each company has one row in the `tenants` table in D1, beside the company itself: `org_id`, `tier` and `database_binding` (the name of a Hyperdrive binding, never an address or a password).
+
+Decided on 2027-01-02, in Rim's words:
+
+> The server should refuse. Silently treating a company with no tenants row as shared is wrong. [...] refusing costs a short, visible delay; treating it as shared causes a hidden problem that is hard to fix. So when the server doesn't know, it shouldn't guess: it should fail closed.
+
+How the server does it:
+
+- **It refuses every call** from that company with "your company's setup is not complete, please contact your admin". It does the same when the row names a database the server isn't connected to.
+- **It logs the company's ID** (`tenant_not_set_up`), so the row can be added quickly. The next call then works, with the same sign-in.
+- **The row can't be forgotten.** D1 refuses to create a company without one. A new person's own company gets a `shared` row in the same transaction.
+- **The row can't contradict itself.** D1 refuses an enterprise company in the shared database, and two companies in one dedicated database.
+
+## Giving a company its own database
+
+1. Create its Neon project, and add its two databases (dev and live) to `db/databases.ts`.
+2. Save each address in its own `.env.<name>` file, then run `npm run db:migrate:all`, and the same with `-- live`.
+3. Run `npm run db:connector -- <name>` for each, and create the Hyperdrive config for the live one, with caching off.
+4. Add the binding to `cloudflare.config.ts` and deploy.
+5. Create the company, with its `enterprise` row, in one transaction.
+
+This is for a new company. One that already has sales in the shared database must have them copied first. If only its row is changed, its old orders stay behind and its reports are incomplete.
 
 ## Known limits
 
+- The migrations put the made-up demo company's sales in every database, so the retailer's database holds them too. Row-level security hides them from the retailer.
+- A refusal is an HTTP 403. Whether Claude and ChatGPT show its words to the person is checked in instruction 8.
 - The server sends no email, so it can't prove that an email address belongs to someone. Instruction 5 adds the exact rule for invitations here.
 
 ## Test results

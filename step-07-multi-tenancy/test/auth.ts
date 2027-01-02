@@ -50,8 +50,12 @@ export async function userId(email: string): Promise<string> {
 	return (await env.DB.prepare(`SELECT id FROM "user" WHERE email = ?`).bind(email).first<string>("id"))!;
 }
 
-export async function addCompany(id: string, name: string, memberId: string, role: string): Promise<void> {
-	await env.DB.prepare("INSERT INTO organization (id, name, slug, createdAt) VALUES (?1, ?2, ?1, ?3)").bind(id, name, new Date().toISOString()).run();
+/** Adds a company on the shared tier, or on the enterprise tier when it gets a database of its own. */
+export async function addCompany(id: string, name: string, memberId: string, role: string, ownDatabase?: string): Promise<void> {
+	await env.DB.batch([
+		env.DB.prepare("INSERT INTO tenants (org_id, tier, database_binding) VALUES (?, ?, ?)").bind(id, ownDatabase ? "enterprise" : "shared", ownDatabase ?? "HYPERDRIVE"),
+		env.DB.prepare("INSERT INTO organization (id, name, slug, createdAt) VALUES (?1, ?2, ?1, ?3)").bind(id, name, new Date().toISOString()),
+	]);
 	await addMember(id, memberId, role);
 }
 

@@ -9,6 +9,7 @@
 		"typecheck": "cf workers types && tsc",
 		"test": "vitest run",
 		"db:migrate": "node scripts/migrate.ts",
+		"db:migrate:all": "node scripts/migrate-all.ts",
 		"db:status": "node scripts/migrate.ts --status",
 		"db:seed": "node scripts/seed.ts",
 		"db:connector": "node scripts/connector-password.ts",

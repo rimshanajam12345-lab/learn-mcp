@@ -16,6 +16,8 @@ declare module "vitest" {
 		databaseUrl: string;
 		/** The same database as the role the Worker uses. */
 		connectorUrl: string;
+		/** The dedicated database of one enterprise company, as the connector role. */
+		dedicatedUrl: string;
 	}
 }
 
@@ -63,7 +65,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
 		const address = (name: string): string => `postgresql://postgres:${password}@127.0.0.1:${port}/${name}`;
 		// Postgres copies a database only while nobody is connected to it, so the tests
 		// share stockroom_test, and stockroom_template is left alone to make copies from.
-		for (const name of ["stockroom_template", "stockroom_test"]) {
+		for (const name of ["stockroom_template", "stockroom_test", "stockroom_dedicated"]) {
 			await postgres.createDatabase(name);
 			await migrate(address(name), readMigrations());
 		}
@@ -71,6 +73,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
 		await withDatabase(databaseUrl, (db) => setConnectorPassword(db, password));
 		project.provide("databaseUrl", databaseUrl);
 		project.provide("connectorUrl", asConnector(databaseUrl, password));
+		project.provide("dedicatedUrl", asConnector(address("stockroom_dedicated"), password));
 	} catch (error) {
 		await stop();
 		throw new Error(`The test Postgres did not start.\n${log.join("")}`, { cause: error });
