@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import type { QueryResultRow } from "pg";
-import type { Identity } from "../auth/identity.ts";
+import type { TenantContext } from "../tenant/context.ts";
 import { setTenant, withDatabase } from "./client.ts";
 
 /** What a tool may do with the database, inside one transaction of one company. */
@@ -20,7 +20,7 @@ const BEGIN = {
 /**
  * The only way a tool reaches the business data: one transaction, for one company.
  *
- * The company comes from the verified identity. It is set for this transaction only, so when
+ * The company comes from the tenant context, and so from the verified token. It is set for this transaction only, so when
  * Hyperdrive lends the same connection to the next request, nothing is left of it. Row-level
  * security then hides every other company's rows, also from a query that forgot to ask.
  *
@@ -29,13 +29,13 @@ const BEGIN = {
  *
  * If `work` throws, everything it did is undone.
  */
-export function forTenant<T>(identity: Identity, work: (db: TenantDb) => Promise<T>, access: keyof typeof BEGIN = "read"): Promise<T> {
+export function forTenant<T>(tenant: TenantContext, work: (db: TenantDb) => Promise<T>, access: keyof typeof BEGIN = "read"): Promise<T> {
 	return withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
 		await db.query(BEGIN[access]);
 		try {
-			await setTenant(db, identity.orgId);
+			await setTenant(db, tenant.orgId);
 			const result = await work({
-				query: async (sql, ...values) => (await db.query(sql, [identity.orgId, ...values])).rows,
+				query: async (sql, ...values) => (await db.query(sql, [tenant.orgId, ...values])).rows,
 				catalog: async (sql, ...values) => (await db.query(sql, values)).rows,
 			});
 			await db.query("COMMIT");

@@ -1,9 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.ts";
+import type { TenantContext } from "../tenant/context.ts";
 import { forTenant } from "../db/for-tenant.ts";
 import { countOrders, fromCursor, listOrders, type Order, toCursor } from "../sales/orders.ts";
 import { backwardsPeriod, databaseUnavailable, READ_ONLY, toolError } from "./errors.ts";
+import { logged } from "./log.ts";
 
 const PAGE = 50;
 
@@ -36,7 +37,7 @@ const ListOrdersOutput = z.object({
 
 const line = (o: Order): string => `- ${o.order_number}, ${o.order_date}, ${o.customer}: ${o.total.toFixed(2)} (${o.units} units of ${o.products} products)`;
 
-export function registerListOrders(server: McpServer, identity: Identity): void {
+export function registerListOrders(server: McpServer, tenant: TenantContext): void {
 	server.registerTool(
 		"list_orders",
 		{
@@ -47,7 +48,7 @@ export function registerListOrders(server: McpServer, identity: Identity): void 
 			outputSchema: ListOrdersOutput,
 			annotations: READ_ONLY,
 		},
-		async ({ limit, cursor, ...filters }) => {
+		logged(tenant, "list_orders", async ({ limit, cursor, ...filters }) => {
 			if (backwardsPeriod(filters)) return toolError(backwardsPeriod(filters)!);
 			const after = cursor ? fromCursor(cursor) : null;
 			if (cursor && !after) return toolError("That cursor is not valid. Pass nextCursor exactly as the last result gave it, or leave cursor out to start again.");
@@ -55,12 +56,12 @@ export function registerListOrders(server: McpServer, identity: Identity): void 
 			let found: Order[];
 			let matching: number;
 			try {
-				[found, matching] = await forTenant(identity, async (db) => [
+				[found, matching] = await forTenant(tenant, async (db) => [
 					await listOrders(db, filters, after, limit + 1), // one extra row shows whether there is another page
 					await countOrders(db, filters),
 				]);
 			} catch (error) {
-				return databaseUnavailable("list_orders", error);
+				return databaseUnavailable(tenant, "list_orders", error);
 			}
 
 			const orders = found.slice(0, limit);
@@ -77,6 +78,6 @@ export function registerListOrders(server: McpServer, identity: Identity): void 
 				...(output.nextCursor ? [`There are more orders. If the user wants them, call list_orders again with the same filters and this cursor: ${output.nextCursor}`] : []),
 			];
 			return { content: [{ type: "text", text: text.join("\n") }], structuredContent: output };
-		},
+		}),
 	);
 }

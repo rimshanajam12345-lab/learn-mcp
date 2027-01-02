@@ -1,7 +1,7 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { type Auth, mcpResource } from "./auth.ts";
-import { resolveCaller } from "./identity.ts";
+import { resolveTenant } from "../tenant/context.ts";
 
 /** What a token must allow before it can be used on /mcp. */
 export const REQUIRED_SCOPE = "sales";
@@ -25,7 +25,7 @@ function readableByBrowsers(response: Response): Response {
  * 1. requireMcpAuth checks the token in the Authorization header: our signature,
  *    not expired, made for exactly this /mcp address, with the "sales" scope. It
  *    answers 401 (or 403 for the scope) and says where to sign in.
- * 2. resolveCaller checks that the person still belongs to the token's company.
+ * 2. resolveTenant checks that the person still belongs to the token's company.
  *
  * Anything unexpected, such as D1 being down, is a refusal too.
  */
@@ -41,7 +41,7 @@ export async function protectMcp(
 		const guard = requireMcpAuth(
 			auth,
 			async (_request, claims) => {
-				const caller = await resolveCaller(env.DB, claims);
+				const caller = await resolveTenant(env.DB, claims);
 				// A plain 403: signing in again would not help, so don't send the app back to sign-in.
 				if (caller === null) return refuse(403, "403 Forbidden: you do not belong to the company this connection was made for. Ask a company admin to add you, then connect again.");
 				admitted = caller;
@@ -52,7 +52,8 @@ export async function protectMcp(
 		);
 		refusal = await guard(request);
 	} catch (error) {
-		console.error("/mcp: could not check the caller", error);
+		// The message only: a whole error can hold more than a log should.
+		console.error("/mcp: could not check the caller:", error instanceof Error ? error.message : "unknown error");
 		return readableByBrowsers(refuse(503, "Sign-in could not be checked just now. Try again in a moment.", { "retry-after": "5" }));
 	}
 	// Called outside the try block, so a fault in the MCP server is not reported as a sign-in problem.

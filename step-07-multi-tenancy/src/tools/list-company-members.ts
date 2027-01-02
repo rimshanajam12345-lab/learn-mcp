@@ -2,8 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { CompanyMember, listCompanyMembers } from "../auth/companies.ts";
-import type { Identity } from "../auth/identity.ts";
-import { READ_ONLY, toolError } from "./errors.ts";
+import type { TenantContext } from "../tenant/context.ts";
+import { logDatabaseError, READ_ONLY, toolError } from "./errors.ts";
+import { logged } from "./log.ts";
 
 // There is no company argument on purpose. The model fills in arguments, so they
 // can be wrong or planted by someone else; the company comes from the token only.
@@ -22,7 +23,7 @@ const ListCompanyMembersOutput = z.object({
 	nextCursor: z.string().optional().describe("Present when there are more members. Pass it as cursor to get the next page."),
 });
 
-export function registerListCompanyMembers(server: McpServer, identity: Identity): void {
+export function registerListCompanyMembers(server: McpServer, tenant: TenantContext): void {
 	server.registerTool(
 		"list_company_members",
 		{
@@ -33,11 +34,11 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
 			outputSchema: ListCompanyMembersOutput,
 			annotations: READ_ONLY,
 		},
-		async ({ limit, cursor }) => {
+		logged(tenant, "list_company_members", async ({ limit, cursor }) => {
 			// The check that matters is here, on every call. Hiding the tool from members
 			// would not be enough, because a script can call it by name. The role was read
 			// from D1 for this request, so a demoted admin is refused straight away.
-			if (identity.role !== "admin") {
+			if (tenant.role !== "admin") {
 				return toolError(
 					"403 Forbidden: only company admins can list members. This connection is signed in as a member. Don't try again; tell the user to ask a company admin for the list, or to make them an admin.",
 				);
@@ -45,9 +46,9 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
 
 			let output: Awaited<ReturnType<typeof listCompanyMembers>>;
 			try {
-				output = await listCompanyMembers(env.DB, identity.orgId, limit, cursor);
+				output = await listCompanyMembers(env.DB, tenant.orgId, limit, cursor);
 			} catch (error) {
-				console.error("list_company_members: D1 error", error);
+				logDatabaseError(tenant, "list_company_members", error);
 				return toolError("The member list could not be reached just now. Wait a moment and try again.");
 			}
 			const count = output.members.length;
@@ -59,6 +60,6 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
 				content: [{ type: "text", text: [header, ...lines].join("\n") + more }],
 				structuredContent: output,
 			};
-		},
+		}),
 	);
 }

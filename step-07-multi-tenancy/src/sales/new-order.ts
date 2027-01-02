@@ -1,4 +1,4 @@
-import type { Identity } from "../auth/identity.ts";
+import type { TenantContext } from "../tenant/context.ts";
 import type { TenantDb } from "../db/for-tenant.ts";
 
 export type NewOrder = { order_key: string; customer: string; order_date?: string; items: { product: string; quantity: number }[] };
@@ -17,7 +17,7 @@ export class OrderProblem extends Error {}
  * Saves the order and its lines, or finds the order that this key already saved.
  * It runs inside one transaction, so throwing anywhere here leaves nothing behind.
  */
-export async function saveOrder(db: TenantDb, identity: Identity, wanted: NewOrder): Promise<{ order: SavedOrder; alreadySaved: boolean }> {
+export async function saveOrder(db: TenantDb, tenant: TenantContext, wanted: NewOrder): Promise<{ order: SavedOrder; alreadySaved: boolean }> {
 	// One new order at a time for each company: the next one waits here until this transaction
 	// ends. So two orders can't take the same number, and a repeat finds the first one.
 	await db.query("SELECT pg_advisory_xact_lock(hashtextextended('orders:' || $1, 0))");
@@ -44,7 +44,7 @@ export async function saveOrder(db: TenantDb, identity: Identity, wanted: NewOrd
 		customerId,
 		wanted.order_date ?? null,
 		wanted.order_key,
-		identity.userId,
+		tenant.userId,
 	);
 	// The price comes from the catalog, never from the caller, and is copied so that a later price change can't alter this order.
 	const lines = await db.query(

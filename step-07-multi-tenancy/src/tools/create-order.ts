@@ -1,9 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.ts";
+import type { TenantContext } from "../tenant/context.ts";
 import { forTenant } from "../db/for-tenant.ts";
 import { OrderProblem, saveOrder } from "../sales/new-order.ts";
 import { ADDS_ONLY, logDatabaseError, toolError } from "./errors.ts";
+import { logged } from "./log.ts";
 
 /** The latest date it already is somewhere on Earth, so nobody's "today" is refused. */
 const latestToday = (): string => new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -46,7 +47,7 @@ const CreateOrderOutput = z.object({
 	total: z.number(),
 });
 
-export function registerCreateOrder(server: McpServer, identity: Identity): void {
+export function registerCreateOrder(server: McpServer, tenant: TenantContext): void {
 	server.registerTool(
 		"create_order",
 		{
@@ -57,13 +58,13 @@ export function registerCreateOrder(server: McpServer, identity: Identity): void
 			outputSchema: CreateOrderOutput,
 			annotations: ADDS_ONLY,
 		},
-		async (wanted) => {
+		logged(tenant, "create_order", async (wanted) => {
 			let result: Awaited<ReturnType<typeof saveOrder>>;
 			try {
-				result = await forTenant(identity, (db) => saveOrder(db, identity, wanted), "write");
+				result = await forTenant(tenant, (db) => saveOrder(db, tenant, wanted), "write");
 			} catch (error) {
 				if (error instanceof OrderProblem) return toolError(error.message);
-				logDatabaseError("create_order", error);
+				logDatabaseError(tenant, "create_order", error);
 				// The connection can drop after Postgres saved the order but before it said so.
 				return toolError("The sales database didn't answer, so it isn't certain whether the order was saved. Send exactly the same order again with the same order_key: it can't be saved twice.");
 			}
@@ -75,6 +76,6 @@ export function registerCreateOrder(server: McpServer, identity: Identity): void
 				`Total: ${order.total.toFixed(2)}`,
 			];
 			return { content: [{ type: "text", text: text.join("\n") }], structuredContent: { already_saved: alreadySaved, currency: "USD" as const, ...order } };
-		},
+		}),
 	);
 }

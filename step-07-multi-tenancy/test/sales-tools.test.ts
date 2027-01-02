@@ -197,10 +197,10 @@ describe("compare_designs", () => {
 });
 
 describe("reading a company's data", () => {
-	const identity = () => ({ userId: "u", orgId, role: "member" as const });
+	const tenant = () => ({ userId: "u", orgId, role: "member" as const, tier: "shared" as const, requestId: crypto.randomUUID(), app: "test" });
 
 	it("can't change anything, because Postgres refuses", async () => {
-		await expect(forTenant(identity(), (db) => db.query("DELETE FROM order_items WHERE org_id = $1"))).rejects.toThrow("read-only transaction");
+		await expect(forTenant(tenant(), (db) => db.query("DELETE FROM order_items WHERE org_id = $1"))).rejects.toThrow("read-only transaction");
 	});
 
 	it("forgets the company when the transaction ends, so a shared connection can't leak it", async () => {
@@ -224,7 +224,7 @@ describe("reading a company's data", () => {
 			expect(result.isError).toBe(true);
 			expect(result.content[0]?.text).toContain("could not be reached");
 			expect(JSON.stringify(result)).not.toContain("internal detail");
-			expect(log).toHaveBeenCalledWith(`${tool}: database error`, { message: "internal detail" });
+			expect(log).toHaveBeenCalledWith(`${tool}: database error`, { orgId, requestId: expect.any(String), message: "internal detail" });
 		}
 	});
 });

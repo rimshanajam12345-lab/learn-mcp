@@ -2,7 +2,7 @@
 
 Stockroom's customers are companies (tenants). One deployed server serves all of them. This page records how each company's data is kept apart, why, and what still has to be built.
 
-Status: decided on 2027-01-02. The plan below is not built yet, and the test results are added in instruction 7.
+Status: decided on 2027-01-02. The plan below is built step by step: instruction 3 is done. The test results are added in instruction 7.
 
 ## The decision
 
@@ -54,30 +54,37 @@ The same is true of a dedicated database: the router must choose the right one e
 
 ## Every place this server touches company data
 
-**The tenant context** is `{ orgId, userId, role, tier }`. It is worked out once for each request and handed to every tool. The company comes only from the verified token. No tool takes a company or user ID as input.
+**The tenant context** is `{ orgId, userId, role, tier }`, plus an ID for the request and the name of the app. It is worked out once for each request (`src/tenant/context.ts`) and handed to every tool. The company comes only from the verified token. No tool takes a company or user ID as input.
 
 | Place | Today | Plan |
 | --- | --- | --- |
-| **The caller's identity** (`src/auth/identity.ts`, `protect.ts`) | Company and user come from the token. Membership and role are read from D1 on every request | Becomes the tenant module, and adds `tier` (instruction 3) |
-| **Six sales tools** (`describe_schema`, `list_orders`, `get_sales_summary`, `answer_business_question`, `compare_designs`, `create_order`) | All use `forTenant`, which takes the identity | Take the tenant context. They never learn which tier they are on (instructions 3 and 4) |
-| **`list_company_members`** | Reads D1 with the company from the identity, and checks for an admin | Takes the tenant context (instruction 3) |
+| **The caller** (`src/tenant/context.ts`, `src/auth/protect.ts`) | Company and user come from the token. Membership and role are read from D1 on every request. `tier` is always `shared` for now | The real tier comes from the `tenants` table (instruction 4) |
+| **Six sales tools** (`describe_schema`, `list_orders`, `get_sales_summary`, `answer_business_question`, `compare_designs`, `create_order`) | All take the tenant context and use `forTenant` | They never learn which tier they are on (instruction 4) |
+| **`list_company_members`** | Takes the tenant context, reads D1 for that company, and checks for an admin | No change |
 | **The database connection** (`src/db/for-tenant.ts`) | Always opens the one shared Hyperdrive config | A tenant router picks the shared or the dedicated config (instruction 4) |
 | **Page cursors** (`list_orders`, `list_company_members`) | Hold a place in a list, and no company. Someone else's cursor still reads only the caller's own rows | Stay as they are. A test already proves it for `list_orders`, and `list_company_members` gets one too (instruction 7) |
-| **`created_by` on orders** | The user ID from the identity | Comes from the tenant context (instruction 3) |
+| **`created_by` on orders** | The user ID from the tenant context | No change |
 | **Sign-in data in D1** (people, companies, memberships, approvals, sessions) | Each approval and token is for one company. Someone in two companies chooses one when connecting | No change to the choice. Invitations and removals are added (instruction 5) |
 | **Sign-in pages** (`/choose-company`, `/consent`) | Show only the signed-in person's own companies | A signed-in page to accept an invitation (instruction 5) |
-| **Logs** | Errors only, and no line names the company. Two of them log the whole error object | One line for each tool call: company, user, app, tool, outcome and time. Never rows, inputs, tokens or whole errors (instruction 3) |
-| **KV** | Not used | Company settings, under `org:<orgId>:settings`, deleted when they change (instruction 5) |
+| **Logs** | One line for each tool call: company, user, app, tool, outcome and time. Never rows, inputs, tokens or whole errors. A call whose input doesn't fit the tool's schema is refused earlier and writes no line | No change |
+| **KV** | Not used. `tenantKey` makes the names | Company settings, under `org:<orgId>:settings`, deleted when they change (instruction 5) |
 | **Resources and prompts** | None | Any added later get the same tenant context |
 | **Cached answers** | The tool list is marked `private`, and Hyperdrive's cache is off | The same for every new Hyperdrive config |
 | **Limits** | Only sign-in is limited, by internet address. Nothing is limited by company | Left for step 11 (Durable Objects). Until then, one busy company can slow the others |
 | **Scripts** (`db:migrate`, `db:seed`, `db:connector`) | Each works on one Neon branch that is named by hand | One command runs the migrations on every tenant database (instruction 4) |
-| **Later background work** | None | A tenant envelope, `{ orgId, userId, requestId }`, checked again when the work runs (the type is added in instruction 3) |
+| **Later background work** | None. The `TenantEnvelope` type is ready: `{ orgId, userId, requestId }` | Used from step 12 on. The person's role is looked up again when the work runs, so it is not in the envelope |
+
+## What the retailer may manage itself
+
+Decided on 2027-01-02, in Rim's words:
+
+> If the retailer's staff changed the tables or columns themselves, for example by renaming a column, our server's queries could fail and the app would show errors. So I'd let them manage only their data, like adding, updating and viewing records, but not change tables, columns or the database structure. Structure changes would be made only by our authorized administrators, so the system stays secure and keeps working.
+
+So the retailer's staff work through this server and get no database login of their own. Today its tools can view sales and add orders. Changing a saved order would need a new tool.
 
 ## Still to decide
 
-1. **What does "manage its database independently" mean for the retailer?** Its own backups, region and limits fit this design. If its staff could change the tables themselves, our next migration could fail, and the server could break for them.
-2. **What happens to a company that has no row in the `tenants` table?** Treat it as shared, or refuse it? To decide in instruction 4.
+**What happens to a company that has no row in the `tenants` table?** Treat it as shared, or refuse it? To decide in instruction 4.
 
 ## Known limits
 

@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
-import type { Identity } from "./auth/identity.ts";
+import type { TenantContext } from "./tenant/context.ts";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question.ts";
 import { registerCompareDesigns } from "./tools/compare-designs.ts";
 import { registerCreateOrder } from "./tools/create-order.ts";
@@ -16,11 +16,11 @@ import { registerListOrders } from "./tools/list-orders.ts";
  * data in module scope: a Worker isolate serves many requests at once. The sales
  * themselves live in Neon Postgres (see db/for-tenant.ts).
  *
- * `identity` is who is calling: the user, company and role worked out for this
- * request (see auth/identity.ts). It is handed to each tool here, which is safe
+ * `tenant` is who is calling, and for which company, worked out once for this
+ * request (see tenant/context.ts). It is handed to each tool here, which is safe
  * only because this server is never shared between requests.
  */
-export function createServer(identity: Identity): McpServer {
+export function createServer(tenant: TenantContext): McpServer {
 	const server = new McpServer(
 		{ name: "learn-mcp-step-07", version: "0.7.0" },
 		// Different callers get different answers, so no shared cache may keep them.
@@ -29,18 +29,18 @@ export function createServer(identity: Identity): McpServer {
 	);
 
 	// Read-only, and always inside the caller's own company.
-	registerDescribeSchema(server, identity);
-	registerListOrders(server, identity);
-	registerGetSalesSummary(server, identity);
-	registerAnswerBusinessQuestion(server, identity);
-	registerCompareDesigns(server, identity);
+	registerDescribeSchema(server, tenant);
+	registerListOrders(server, tenant);
+	registerGetSalesSummary(server, tenant);
+	registerAnswerBusinessQuestion(server, tenant);
+	registerCompareDesigns(server, tenant);
 
 	// Adds orders, also only inside the caller's own company. Any member may use it: recording
 	// orders is everyday work for Stockroom's customers' staff.
-	registerCreateOrder(server, identity);
+	registerCreateOrder(server, tenant);
 
 	// Everyone sees this tool, but it refuses callers who are not company admins.
-	registerListCompanyMembers(server, identity);
+	registerListCompanyMembers(server, tenant);
 
 	return server;
 }

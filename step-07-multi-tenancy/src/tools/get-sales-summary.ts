@@ -1,9 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.ts";
+import type { TenantContext } from "../tenant/context.ts";
 import { forTenant } from "../db/for-tenant.ts";
 import { ask, SUMMARIES, type SummaryRow } from "../sales/questions.ts";
 import { backwardsPeriod, databaseUnavailable, READ_ONLY, toolError } from "./errors.ts";
+import { logged } from "./log.ts";
 
 const groups = Object.keys(SUMMARIES) as [keyof typeof SUMMARIES, ...(keyof typeof SUMMARIES)[]];
 
@@ -27,7 +28,7 @@ const SummaryOutput = z.object({
 
 const text = (row: Omit<SummaryRow, "name">): string => `${row.revenue.toFixed(2)} from ${row.orders} orders, ${row.units} units`;
 
-export function registerGetSalesSummary(server: McpServer, identity: Identity): void {
+export function registerGetSalesSummary(server: McpServer, tenant: TenantContext): void {
 	server.registerTool(
 		"get_sales_summary",
 		{
@@ -38,19 +39,19 @@ export function registerGetSalesSummary(server: McpServer, identity: Identity): 
 			outputSchema: SummaryOutput,
 			annotations: READ_ONLY,
 		},
-		async ({ by, from, to, limit }) => {
+		logged(tenant, "get_sales_summary", async ({ by, from, to, limit }) => {
 			if (backwardsPeriod({ from, to })) return toolError(backwardsPeriod({ from, to })!);
 
 			let found: SummaryRow[];
 			let total: Omit<SummaryRow, "name">;
 			try {
-				[found, total] = await forTenant(identity, async (db) => {
+				[found, total] = await forTenant(tenant, async (db) => {
 					const rows = await ask<SummaryRow>(db, SUMMARIES[by], "normalized", { from, to }, limit + 1); // one extra row shows whether there are more
 					const [all] = await ask<Omit<SummaryRow, "name">>(db, "period_total", "normalized", { from, to }, 1);
 					return [rows, all!];
 				});
 			} catch (error) {
-				return databaseUnavailable("get_sales_summary", error);
+				return databaseUnavailable(tenant, "get_sales_summary", error);
 			}
 
 			const rows = found.slice(0, limit);
@@ -65,6 +66,6 @@ export function registerGetSalesSummary(server: McpServer, identity: Identity): 
 							...(output.more ? ["There are more rows: ask again with a higher limit or a shorter period."] : []),
 						];
 			return { content: [{ type: "text", text: lines.join("\n") }], structuredContent: output };
-		},
+		}),
 	);
 }

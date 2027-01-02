@@ -1,9 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.ts";
+import type { TenantContext } from "../tenant/context.ts";
 import { forTenant, type TenantDb } from "../db/for-tenant.ts";
 import { ask, COMPARABLE, type ComparableQuestion, type Row } from "../sales/questions.ts";
 import { databaseUnavailable, READ_ONLY } from "./errors.ts";
+import { logged } from "./log.ts";
 
 const MAX_ROWS = 50;
 const MAX_EXAMPLES = 10;
@@ -95,7 +96,7 @@ async function compare(db: TenantDb, question: ComparableQuestion): Promise<Comp
 	};
 }
 
-export function registerCompareDesigns(server: McpServer, identity: Identity): void {
+export function registerCompareDesigns(server: McpServer, tenant: TenantContext): void {
 	server.registerTool(
 		"compare_designs",
 		{
@@ -106,12 +107,12 @@ export function registerCompareDesigns(server: McpServer, identity: Identity): v
 			outputSchema: CompareOutput,
 			annotations: READ_ONLY,
 		},
-		async ({ question }) => {
+		logged(tenant, "compare_designs", async ({ question }) => {
 			let output: Comparison;
 			try {
-				output = await forTenant(identity, (db) => compare(db, question));
+				output = await forTenant(tenant, (db) => compare(db, question));
 			} catch (error) {
-				return databaseUnavailable("compare_designs", error);
+				return databaseUnavailable(tenant, "compare_designs", error);
 			}
 			if (output.rows.length === 0) {
 				return { content: [{ type: "text", text: "This company has no sales on record yet, so there is nothing to compare." }], structuredContent: output };
@@ -127,6 +128,6 @@ export function registerCompareDesigns(server: McpServer, identity: Identity): v
 				`- ${rowsWithLists} rows hold several products in one cell, so their prices and quantities can't be added up as they are.`,
 			];
 			return { content: [{ type: "text", text: text.join("\n") }], structuredContent: output };
-		},
+		}),
 	);
 }

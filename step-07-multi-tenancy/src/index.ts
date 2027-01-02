@@ -1,17 +1,17 @@
 import { createMcpHandler } from "agents/mcp/server";
 import { createAuth } from "./auth/auth.ts";
-import { identityOf } from "./auth/identity.ts";
 import { protectMcp } from "./auth/protect.ts";
 import { isOpenAuthPath, withLimitedBody } from "./auth/routes.ts";
 import { handlePage } from "./pages/pages.ts";
 import { createServer } from "./server.ts";
+import { tenantOf } from "./tenant/context.ts";
 
 const MCP_ROUTE = "/mcp";
 
 // Created once, when the Worker starts. The handler holds no request data: it
 // only knows how to build a server, and it calls createServer for each request,
-// with the identity that came in with that request.
-const mcpHandler = createMcpHandler(({ authInfo }) => createServer(identityOf(authInfo)), { route: MCP_ROUTE });
+// with the tenant context that came in with that request.
+const mcpHandler = createMcpHandler(({ authInfo }) => createServer(tenantOf(authInfo)), { route: MCP_ROUTE });
 
 export default {
 	async fetch(request, env, ctx): Promise<Response> {

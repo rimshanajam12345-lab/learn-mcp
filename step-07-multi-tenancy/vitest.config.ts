@@ -22,6 +22,7 @@ export default defineConfig({
 			},
 		})),
 	],
+	// silent: the log line of each tool call is shown only when a test fails.
 	// Many test files make whole databases of their own, which takes longer on a busy computer.
-	test: { globalSetup: "./test/postgres.ts", testTimeout: 20_000, hookTimeout: 40_000 },
+	test: { globalSetup: "./test/postgres.ts", testTimeout: 20_000, hookTimeout: 40_000, silent: "passed-only" },
 });

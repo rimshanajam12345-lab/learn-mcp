@@ -136,7 +136,7 @@ describe("an order that fails", () => {
 		expect(text).toContain("same order_key");
 		expect(text).not.toMatch(/break_halfway|constraint/i);
 		// The log names the rule, and holds nothing of the row that broke it.
-		expect(log).toHaveBeenCalledWith("create_order: database error", { code: "23514", table: "order_items", constraint: "break_halfway" });
+		expect(log).toHaveBeenCalledWith("create_order: database error", { orgId: "ali-traders", requestId: expect.any(String), code: "23514", table: "order_items", constraint: "break_halfway" });
 
 		await asOwner("ALTER TABLE order_items DROP CONSTRAINT break_halfway");
 		expect((await save(args)).already_saved).toBe(false);

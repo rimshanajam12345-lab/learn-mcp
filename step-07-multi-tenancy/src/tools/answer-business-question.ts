@@ -1,9 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.ts";
+import type { TenantContext } from "../tenant/context.ts";
 import { forTenant } from "../db/for-tenant.ts";
 import { ask, QUESTION_NAMES, QUESTIONS, type Row } from "../sales/questions.ts";
 import { backwardsPeriod, databaseUnavailable, READ_ONLY, toolError } from "./errors.ts";
+import { logged } from "./log.ts";
 
 const AnswerInput = z.object({
 	question: z
@@ -29,7 +30,7 @@ const AnswerOutput = z.object({
 
 const line = (row: Row): string => `- ${Object.entries(row).map(([name, value]) => `${name}: ${value ?? "none"}`).join(", ")}`;
 
-export function registerAnswerBusinessQuestion(server: McpServer, identity: Identity): void {
+export function registerAnswerBusinessQuestion(server: McpServer, tenant: TenantContext): void {
 	server.registerTool(
 		"answer_business_question",
 		{
@@ -40,13 +41,13 @@ export function registerAnswerBusinessQuestion(server: McpServer, identity: Iden
 			outputSchema: AnswerOutput,
 			annotations: READ_ONLY,
 		},
-		async ({ question, from, to, limit }) => {
+		logged(tenant, "answer_business_question", async ({ question, from, to, limit }) => {
 			if (backwardsPeriod({ from, to })) return toolError(backwardsPeriod({ from, to })!);
 
 			let found: Row[];
 			let salesRecorded: { first: string; last: string } | null;
 			try {
-				[found, salesRecorded] = await forTenant(identity, async (db) => {
+				[found, salesRecorded] = await forTenant(tenant, async (db) => {
 					const rows = await ask(db, question, "normalized", { from, to }, limit + 1); // one extra row shows whether there are more
 					const [span] = await db.query<{ first: string | null; last: string | null }>(
 						"SELECT min(order_date)::text AS first, max(order_date)::text AS last FROM orders WHERE org_id = $1",
@@ -54,7 +55,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, identity: Iden
 					return [rows, span?.first && span.last ? { first: span.first, last: span.last } : null];
 				});
 			} catch (error) {
-				return databaseUnavailable("answer_business_question", error);
+				return databaseUnavailable(tenant, "answer_business_question", error);
 			}
 
 			const rows = found.slice(0, limit);
@@ -69,6 +70,6 @@ export function registerAnswerBusinessQuestion(server: McpServer, identity: Iden
 						`Sales on record run from ${salesRecorded.first} to ${salesRecorded.last}.`,
 					];
 			return { content: [{ type: "text", text: text.join("\n") }], structuredContent: output };
-		},
+		}),
 	);
 }

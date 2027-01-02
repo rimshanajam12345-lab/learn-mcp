@@ -1,8 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.ts";
+import type { TenantContext } from "../tenant/context.ts";
 import { forTenant, type TenantDb } from "../db/for-tenant.ts";
 import { databaseUnavailable, READ_ONLY } from "./errors.ts";
+import { logged } from "./log.ts";
 
 // The names go into SQL below, so they are fixed here and never come from a caller.
 export const TABLES = {
@@ -57,7 +58,7 @@ async function describe(db: TenantDb): Promise<Schema> {
 	};
 }
 
-export function registerDescribeSchema(server: McpServer, identity: Identity): void {
+export function registerDescribeSchema(server: McpServer, tenant: TenantContext): void {
 	server.registerTool(
 		"describe_schema",
 		{
@@ -68,17 +69,17 @@ export function registerDescribeSchema(server: McpServer, identity: Identity): v
 			outputSchema: DescribeSchemaOutput,
 			annotations: READ_ONLY,
 		},
-		async () => {
+		logged(tenant, "describe_schema", async () => {
 			let output: Schema;
 			try {
-				output = await forTenant(identity, describe);
+				output = await forTenant(tenant, describe);
 			} catch (error) {
-				return databaseUnavailable("describe_schema", error);
+				return databaseUnavailable(tenant, "describe_schema", error);
 			}
 			const text = output.tables.map((t) =>
 				[`${t.name} (${t.rows} rows): ${t.purpose}`, `  Columns: ${t.columns.map((c) => `${c.name} ${c.type}${c.required ? "" : " (may be empty)"}`).join(", ")}`, ...t.rules.map((rule) => `  ${rule}`)].join("\n"),
 			);
 			return { content: [{ type: "text", text: text.join("\n\n") }], structuredContent: output };
-		},
+		}),
 	);
 }
