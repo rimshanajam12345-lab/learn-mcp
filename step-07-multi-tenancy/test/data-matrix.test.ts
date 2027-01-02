@@ -38,6 +38,7 @@ async function twoCompanies(): Promise<string> {
 			await db.query("INSERT INTO staging.products_2nf VALUES ($1, 'Secret Product', 'Secret Category', 99999)", [org]);
 			await db.query("INSERT INTO staging.order_items_2nf VALUES ($1, 'SECRET-1', 'Secret Product', 99999, 1)", [org]);
 		}
+		for (const org of ["demo-company", ALI, BLUE]) await db.query("INSERT INTO company_settings (org_id, currency, fiscal_year_start, updated_by) VALUES ($1, 'USD', 1, 'somebody')", [org]);
 		await db.query("GRANT USAGE ON SCHEMA public, staging TO plain_owner");
 		for (const table of await companyTables(db)) await db.query(`ALTER TABLE ${table} OWNER TO plain_owner`);
 	});
@@ -88,7 +89,7 @@ describe("the data matrix", () => {
 	it("has rows of both companies in every table, or it would prove nothing", async () => {
 		await withDatabase(url, async (db) => {
 			const tables = await companyTables(db);
-			expect(tables).toHaveLength(10);
+			expect(tables).toHaveLength(11);
 			for (const table of tables) for (const org of ["demo-company", ALI, BLUE]) expect(await countOf(db, table, org), `${table} ${org}`).toBeGreaterThan(0);
 		});
 	});

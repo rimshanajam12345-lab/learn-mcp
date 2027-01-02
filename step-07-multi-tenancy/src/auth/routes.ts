@@ -13,6 +13,7 @@ const OPEN_ROUTES: ReadonlySet<string> = new Set(
 		"/sign-in/email",
 		"/sign-out",
 		"/organization/set-active",
+		"/organization/accept-invitation",
 		"/oauth2/continue",
 		"/oauth2/consent",
 		// Used by Claude, ChatGPT and other apps. The sign-in details we publish name these.

@@ -64,3 +64,11 @@ export async function addMember(orgId: string, memberId: string, role: string): 
 		.bind(crypto.randomUUID(), orgId, memberId, role, new Date().toISOString())
 		.run();
 }
+
+/** Gives a company one more admin. D1 refuses to remove or demote the only one, also in a test. */
+export async function addOtherAdmin(orgId: string): Promise<void> {
+	const id = crypto.randomUUID();
+	const now = new Date().toISOString();
+	await env.DB.prepare(`INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?1, 'Other Admin', ?1 || '@other-admin.example', 0, ?2, ?2)`).bind(id, now).run();
+	await addMember(orgId, id, "admin");
+}

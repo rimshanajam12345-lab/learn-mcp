@@ -4,7 +4,7 @@ import { DATABASES } from "../db/databases.ts";
 import { migrateAll } from "../db/migrate-all.ts";
 import { migrationStatus, type Migration } from "../db/migrate.ts";
 import { withDatabase } from "../src/db/client.ts";
-import { addCompany, migrate } from "./auth.ts";
+import { addOtherAdmin, addCompany, migrate } from "./auth.ts";
 import { connect, mockClaude, newPerson, type Person } from "./connect.ts";
 import { emptyDatabase } from "./database.ts";
 import { callTool, type ToolResult } from "./mcp.ts";
@@ -131,6 +131,7 @@ describe("the tenants table", () => {
 		const row = () => env.DB.prepare("SELECT tier, database_binding FROM tenants WHERE org_id = ?").bind(own).first();
 		expect(await row()).toEqual({ tier: "shared", database_binding: "HYPERDRIVE" });
 		await env.DB.prepare("DELETE FROM tenants WHERE org_id = ?").bind(own).run();
+		for (const company of [own, "ali-traders", "big-retail"]) await addOtherAdmin(company);
 		await env.DB.prepare("DELETE FROM member WHERE userId = ?").bind(amna.id).run();
 		expect((await amna.browser.post("/sign-in/email", { email: amna.email, password: "correct-horse-battery" })).status).toBe(200);
 		expect(await row()).toBeNull();

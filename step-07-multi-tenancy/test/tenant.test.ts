@@ -44,7 +44,8 @@ describe("the company and the person come from the token only", () => {
 		expect(tools.length).toBeGreaterThan(5);
 		const names = tools.flatMap((tool) => inputNames(tool.inputSchema).map((name) => `${tool.name}.${name}`));
 		expect(names).toContain("create_order.product"); // the search does look inside lists
-		expect(names.filter((name) => /\.(.*(org|tenant|compan|user|member|role|tier).*)$/i.test(name))).toEqual([]);
+		// The two roles are what an admin gives to somebody else. The caller's own role is never an input.
+		expect(names.filter((name) => /\.(.*(org|tenant|compan|user|member|role|tier).*)$/i.test(name))).toEqual(["invite_member.role", "change_member_role.role"]);
 	});
 
 	it("refuses to save an order for a company named in the input", async () => {
@@ -103,6 +104,10 @@ describe("one log line for each tool call", () => {
 			answer_business_question: { question: "average_order_value" },
 			get_sales_summary: { by: "month" },
 			create_order: { ...ORDER, customer: "nobody at all" }, // refused by the tool, so nothing is saved
+			update_company_settings: { currency: "USD" },
+			invite_member: { email: amna.email }, // she is in the company already, so this is refused
+			change_member_role: { email: "nobody@example.com", role: "member" },
+			remove_member: { email: "nobody@example.com" },
 		};
 		const found = await lines(async () => {
 			for (const { name } of tools) await callTool(name, args[name] ?? {}, amnaToken);

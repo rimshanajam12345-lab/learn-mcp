@@ -59,12 +59,20 @@ afterEach(() => {
 });
 
 describe("the list of tools", () => {
-	it("has the six sales tools, only create_order can write, and none takes SQL or a company", async () => {
+	it("has the sales and company tools, says honestly which ones write, and none takes SQL or a company", async () => {
 		type Tool = { name: string; annotations: object; inputSchema: { properties?: Record<string, { enum?: string[] }> } };
 		const { tools } = (await rpc<{ tools: Tool[] }>("tools/list", {})).result!;
-		expect(tools.map((t) => t.name).sort()).toEqual(["answer_business_question", "compare_designs", "create_order", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
+		const writes: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
+			create_order: { destructiveHint: false, idempotentHint: true }, // only adds, and the order key stops a second one
+			invite_member: { destructiveHint: false, idempotentHint: false }, // a new link each time
+			update_company_settings: { destructiveHint: true, idempotentHint: true },
+			change_member_role: { destructiveHint: true, idempotentHint: true },
+			remove_member: { destructiveHint: true, idempotentHint: true },
+		};
+		const reads = ["answer_business_question", "compare_designs", "describe_schema", "get_company_settings", "get_sales_summary", "list_company_members", "list_my_companies", "list_orders"];
+		expect(tools.map((t) => t.name).sort()).toEqual([...reads, ...Object.keys(writes)].sort());
 		for (const tool of tools) {
-			expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: tool.name !== "create_order", destructiveHint: false, idempotentHint: true });
+			expect(tool.annotations, tool.name).toMatchObject(writes[tool.name] ? { readOnlyHint: false, ...writes[tool.name] } : { readOnlyHint: true, destructiveHint: false, idempotentHint: true });
 			for (const input of Object.keys(tool.inputSchema.properties ?? {})) expect(input).not.toMatch(/sql|query|org|user|company|tenant/i);
 		}
 		const questions = tools.find((t) => t.name === "answer_business_question")!.inputSchema.properties!.question!.enum;
@@ -76,7 +84,7 @@ describe("the list of tools", () => {
 describe("describe_schema", () => {
 	it("describes every table the migrations made, with its keys and this company's row counts", async () => {
 		const { rows } = await withDatabase(ownerUrl, (db) =>
-			db.query("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_migrations'"),
+			db.query("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_name NOT IN ('schema_migrations', 'company_settings')" /* neither holds sales */),
 		);
 		expect(Object.keys(TABLES).filter((name) => !name.includes(".")).sort()).toEqual(rows.map((r) => r.name).sort());
 

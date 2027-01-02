@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { migrate, ORIGIN, RESOURCE } from "./auth.ts";
+import { addOtherAdmin, migrate, ORIGIN, RESOURCE } from "./auth.ts";
 import { connect, mockClaude, newPerson, type Person, resign } from "./connect.ts";
 import { mcpBody, mcpHeaders } from "./mcp.ts";
 
@@ -145,6 +145,7 @@ describe("/mcp refuses a valid token when the caller can't be placed in a compan
 	});
 
 	it("refuses someone removed from the company on their next call, with the same token", async () => {
+		await addOtherAdmin(`personal-${sana.id}`);
 		await env.DB.prepare("DELETE FROM member WHERE userId = ?").bind(sana.id).run();
 		await expectPlainRefusal(await call(`Bearer ${token}`), 403);
 	});

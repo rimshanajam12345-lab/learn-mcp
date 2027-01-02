@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { addCompany, addMember, migrate } from "./auth.ts";
+import { addOtherAdmin, addCompany, addMember, migrate } from "./auth.ts";
 import { CALLS } from "./calls.ts";
 import { connect, mockClaude, newPerson, type Person } from "./connect.ts";
 import { callTool, rpc, type ToolResult } from "./mcp.ts";
@@ -54,7 +54,11 @@ beforeAll(async () => {
 describe("sales are private to one company", () => {
 	it("asks every tool that touches the sales, so a new tool can't be left out", async () => {
 		const { tools } = (await rpc<{ tools: { name: string }[] }>("tools/list", {}, undefined, ayeshaToken)).result!;
-		const elsewhere = ["list_company_members", "create_order"]; // the first is tested below, the second in create-order.test.ts and query-check.test.ts
+		const elsewhere = [
+			"list_company_members", // tested below
+			"create_order", // in create-order.test.ts and query-check.test.ts
+			...["list_my_companies", "get_company_settings", "update_company_settings", "invite_member", "change_member_role", "remove_member"], // in company.test.ts
+		];
 		expect(tools.map((t) => t.name).filter((name) => !elsewhere.includes(name)).sort()).toEqual([...new Set(CALLS.map(([tool]) => tool))].sort());
 	});
 
@@ -173,6 +177,7 @@ describe("list_company_members", () => {
 
 	it("notices a demotion and then a removal on the next call, with the same token", async () => {
 		expect((await members(bilalToken)).isError).toBeFalsy();
+		await addOtherAdmin("blue-boxes");
 		await setRole(bilal, "blue-boxes", "member");
 		expect((await members(bilalToken)).content[0]?.text).toContain("403 Forbidden");
 		expect((await callTool("describe_schema", {}, bilalToken)).isError).toBeFalsy(); // still a member, so the sales tools still work

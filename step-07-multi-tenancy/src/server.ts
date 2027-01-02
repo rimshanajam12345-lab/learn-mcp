@@ -1,12 +1,18 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import type { TenantContext } from "./tenant/context.ts";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question.ts";
+import { registerChangeMemberRole } from "./tools/change-member-role.ts";
 import { registerCompareDesigns } from "./tools/compare-designs.ts";
 import { registerCreateOrder } from "./tools/create-order.ts";
 import { registerDescribeSchema } from "./tools/describe-schema.ts";
+import { registerGetCompanySettings } from "./tools/get-company-settings.ts";
 import { registerGetSalesSummary } from "./tools/get-sales-summary.ts";
+import { registerInviteMember } from "./tools/invite-member.ts";
 import { registerListCompanyMembers } from "./tools/list-company-members.ts";
+import { registerListMyCompanies } from "./tools/list-my-companies.ts";
 import { registerListOrders } from "./tools/list-orders.ts";
+import { registerRemoveMember } from "./tools/remove-member.ts";
+import { registerUpdateCompanySettings } from "./tools/update-company-settings.ts";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once for every
@@ -39,8 +45,16 @@ export function createServer(tenant: TenantContext): McpServer {
 	// orders is everyday work for Stockroom's customers' staff.
 	registerCreateOrder(server, tenant);
 
-	// Everyone sees this tool, but it refuses callers who are not company admins.
+	// For every member: which companies they are in, and how this one is set up.
+	registerListMyCompanies(server, tenant);
+	registerGetCompanySettings(server, tenant);
+
+	// Everyone sees these tools, but each one refuses callers who are not company admins.
+	registerUpdateCompanySettings(server, tenant);
 	registerListCompanyMembers(server, tenant);
+	registerInviteMember(server, tenant);
+	registerChangeMemberRole(server, tenant);
+	registerRemoveMember(server, tenant);
 
 	return server;
 }

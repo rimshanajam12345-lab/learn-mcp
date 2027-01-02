@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { addCompany, Browser, migrate, ORIGIN, RESOURCE, signUp, userId } from "./auth.ts";
+import { addOtherAdmin, addCompany, Browser, migrate, ORIGIN, RESOURCE, signUp, userId } from "./auth.ts";
 import { authorize, CALLBACK, CLAUDE, claimsOf, mockClaude, redeem, signed, type Tokens, urlOf } from "./connect.ts";
 
 const refresh = (token: string): Promise<Response> =>
@@ -42,6 +42,7 @@ describe("connecting an app", () => {
 		const next = (await again.json()) as Tokens;
 		expect(claimsOf(next.access_token).org_id).toBe(`personal-${id}`);
 
+		await addOtherAdmin(`personal-${id}`);
 		await env.DB.prepare("DELETE FROM member WHERE userId = ?").bind(id).run();
 		const refused = await refresh(next.refresh_token!);
 		expect(refused.status).toBe(400);

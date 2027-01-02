@@ -2,15 +2,15 @@ import { APIError } from "better-auth/api";
 import { z } from "zod";
 
 /** One company a person belongs to, with their role in it. */
-export type Membership = { orgId: string; name: string; role: string };
+export type Membership = { orgId: string; name: string; role: "admin" | "member" };
 
 /** The companies this person belongs to right now, read fresh from D1 every time. */
 export async function listMemberships(db: D1Database, userId: string): Promise<Membership[]> {
 	const { results } = await db
 		.prepare(
-			`SELECT o.id AS orgId, o.name AS name, m.role AS role
+			`SELECT o.id AS orgId, o.name AS name, CASE WHEN ${IS_ADMIN} THEN 'admin' ELSE 'member' END AS role
 			 FROM member m JOIN organization o ON o.id = m.organizationId
-			 WHERE m.userId = ? ORDER BY o.name, o.id`,
+			 WHERE m.userId = ? GROUP BY o.id ORDER BY o.name, o.id`,
 		)
 		.bind(userId)
 		.all<Membership>();

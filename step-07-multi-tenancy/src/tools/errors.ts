@@ -18,6 +18,19 @@ export const ADDS_ONLY: ToolAnnotations = {
 	openWorldHint: false,
 };
 
+/** For a tool that replaces or removes something, where the same call twice changes nothing more. */
+export const CHANGES: ToolAnnotations = {
+	readOnlyHint: false,
+	destructiveHint: true,
+	idempotentHint: true,
+	openWorldHint: false,
+};
+
+/** The answer to a member who calls a tool for admins. */
+export function adminsOnly(action: string): CallToolResult {
+	return toolError(`403 Forbidden: only company admins can ${action}. This connection is signed in as a member. Don't try again; tell the user to ask a company admin.`);
+}
+
 /** A tool error the model can read and act on: what went wrong and what to do next. */
 export function toolError(text: string): CallToolResult {
 	return { isError: true, content: [{ type: "text", text }] };

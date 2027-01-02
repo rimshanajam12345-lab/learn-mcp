@@ -2,7 +2,7 @@
 
 Stockroom's customers are companies (tenants). One deployed server serves all of them. This page records how each company's data is kept apart, why, and what still has to be built.
 
-Status: decided on 2027-01-02. The plan below is built step by step: instructions 3 and 4 are done, and the retailer's own Neon project is connected through its own Hyperdrive config. Nothing is deployed yet. The test results are added in instruction 7.
+Status: decided on 2027-01-02. The plan below is built step by step: instructions 3 to 5 are done, and the retailer's own Neon project is connected through its own Hyperdrive config. Nothing is deployed yet. The test results are added in instruction 7.
 
 ## The decision
 
@@ -61,13 +61,16 @@ The same is true of a dedicated database: the router must choose the right one e
 | **The caller** (`src/tenant/context.ts`, `src/auth/protect.ts`) | Company and user come from the token. Membership, role and the company's row in `tenants` are read from D1 on every request | No change |
 | **Six sales tools** (`describe_schema`, `list_orders`, `get_sales_summary`, `answer_business_question`, `compare_designs`, `create_order`) | All take the tenant context and use `forTenant`. A test checks that no tool's code mentions a tier or a database | No change |
 | **`list_company_members`** | Takes the tenant context, reads D1 for that company, and checks for an admin | No change |
+| **`invite_member`, `change_member_role`, `remove_member`** (`src/auth/members.ts`) | Take the tenant context, check for an admin, and write only to that company's rows in D1. They name the other person by email, and an address outside the company is refused | No change |
+| **`list_my_companies`** | The one tool that looks past the connected company: it gives the caller the names of their own companies, and nothing else about them | No change |
+| **Company settings** (`src/tenant/settings.ts`, `get_company_settings`, `update_company_settings`) | One row for each company in its own database, through `forTenant`, with row-level security. Members read, admins change | Settings that later steps need are added here |
 | **The database connection** (`src/db/router.ts`, `src/db/for-tenant.ts`) | The router picks the shared or the dedicated Hyperdrive config. The transaction, the company setting and row-level security are the same for both | No change. The retailer's own config is `HYPERDRIVE_RETAILER` |
 | **Page cursors** (`list_orders`, `list_company_members`) | Hold a place in a list, and no company. Someone else's cursor still reads only the caller's own rows | Stay as they are. A test already proves it for `list_orders`, and `list_company_members` gets one too (instruction 7) |
 | **`created_by` on orders** | The user ID from the tenant context | No change |
-| **Sign-in data in D1** (people, companies, memberships, approvals, sessions) | Each approval and token is for one company. Someone in two companies chooses one when connecting | No change to the choice. Invitations and removals are added (instruction 5) |
-| **Sign-in pages** (`/choose-company`, `/consent`) | Show only the signed-in person's own companies | A signed-in page to accept an invitation (instruction 5) |
+| **Sign-in data in D1** (people, companies, memberships, approvals, sessions) | Each approval and token is for one company. Someone in two companies chooses one when connecting | No change |
+| **Sign-in pages** (`/choose-company`, `/consent`) | Show only the signed-in person's own companies. `/accept-invitation` shows an invitation only to the person it is for | No change |
 | **Logs** | One line for each tool call: company, user, app, tool, outcome and time. Never rows, inputs, tokens or whole errors. A call whose input doesn't fit the tool's schema is refused earlier and writes no line | No change |
-| **KV** | Not used. `tenantKey` makes the names | Company settings, under `org:<orgId>:settings`, deleted when they change (instruction 5) |
+| **KV** | A copy of each company's settings, under `org:<orgId>:settings`, made by `tenantKey`. It is deleted when they change, and lasts five minutes at most | Any later key is made by `tenantKey` too |
 | **Resources and prompts** | None | Any added later get the same tenant context |
 | **Cached answers** | The tool list is marked `private`, and Hyperdrive's cache is off | The same for every new Hyperdrive config |
 | **Limits** | Only sign-in is limited, by internet address. Nothing is limited by company | Left for step 11 (Durable Objects). Until then, one busy company can slow the others |
@@ -107,11 +110,25 @@ How the server does it:
 
 This is for a new company. One that already has sales in the shared database must have them copied first. If only its row is changed, its old orders stay behind and its reports are incomplete.
 
+## A company's people
+
+- **Joining.** An admin makes an invitation and gets a link, which works once and for two days. Only the newest one for an address counts, and only while the person who sent it is still an admin.
+- **Leaving.** A removed person is refused on their next call, because membership is read from D1 on every request. Their open invitations end too. The orders they recorded stay.
+- **Working in another company.** They connect again and choose it. No tool changes the company a connection works for.
+- **The only admin can't be removed, or made a member.** Decided on 2027-01-02, in Rim's words:
+
+> The server should refuse to remove Amna, because she is the company's only admin. If she left, nobody would be able to invite new members or remove existing ones, so the company's management would be stuck. The server should tell her to make another member an admin first, and only allow her to leave once another admin is assigned.
+
+D1 itself holds this rule (`migrations/0003_only_admin.sql`), so two admins who remove each other at the same moment can't empty the company either.
+
 ## Known limits
 
 - The migrations put the made-up demo company's sales in every database, so the retailer's database holds them too. Row-level security hides them from the retailer.
 - A refusal is an HTTP 403. Whether Claude and ChatGPT show its words to the person is checked in instruction 8.
-- The server sends no email, so it can't prove that an email address belongs to someone. Instruction 5 adds the exact rule for invitations here.
+- **The server sends no email, so it can't prove that an address belongs to someone.** Anyone can sign up with somebody else's address. So an invitation is accepted only by a signed-in person whose address matches it and is marked as confirmed (`emailVerified`). Nothing in the server sets that mark: an operator at Stockroom does it by hand in D1, after checking with the person in another way. A real product would send a confirmation email instead.
+- After a change, an older copy of the settings can be shown for up to five minutes, when a request read them just before the change. So nothing that decides who may do what is ever a setting.
+- The currency is only a preference. Sales are saved and shown in US dollars, and nothing is converted. No sales tool uses the settings yet: the AI app reads them with `get_company_settings`.
+- Removing a person asks for no confirmation from the server itself, only from the app. Step 16 adds one.
 
 ## Test results
 

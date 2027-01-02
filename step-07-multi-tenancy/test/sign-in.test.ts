@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fetchClientMetadata, isAllowedMetadataUrl } from "../src/auth/client-metadata.ts";
-import { Browser, migrate, ORIGIN, PASSWORD, RESOURCE, signUp, userId } from "./auth.ts";
+import { addOtherAdmin, Browser, migrate, ORIGIN, PASSWORD, RESOURCE, signUp, userId } from "./auth.ts";
 
 beforeAll(migrate);
 afterEach(() => {
@@ -63,6 +63,7 @@ describe("companies", () => {
 		await signUp(new Browser(), email);
 		await signUp(new Browser(), "other-admin@example.com");
 		const id = await userId(email);
+		await addOtherAdmin(`personal-${id}`); // or D1 would refuse to remove the only admin
 		await env.DB.batch([
 			env.DB.prepare("UPDATE member SET organizationId = ? WHERE userId = ?").bind(`personal-${id}`, await userId("other-admin@example.com")),
 			env.DB.prepare("DELETE FROM member WHERE userId = ?").bind(id),

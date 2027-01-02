@@ -44,6 +44,7 @@ describe("the role the server uses", () => {
 			orders: "INSERT, SELECT",
 			order_items: "INSERT, SELECT",
 			"staging.flat_sales": "SELECT",
+			company_settings: "INSERT, SELECT, UPDATE",
 		});
 	});
 
@@ -55,6 +56,7 @@ describe("the role the server uses", () => {
 		["change a sale", "UPDATE order_items SET unit_price = 0"],
 		["delete a sale", "DELETE FROM order_items"],
 		["change a price", "UPDATE products SET current_price = 0"],
+		["delete a company's settings", "DELETE FROM company_settings"],
 		["read the migration history", "SELECT * FROM schema_migrations"],
 		["read a leftover staging table", "SELECT * FROM staging.orders_2nf"],
 		["give itself more rights", `ALTER ROLE ${CONNECTOR_ROLE} BYPASSRLS`],

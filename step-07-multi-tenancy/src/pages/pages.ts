@@ -1,6 +1,7 @@
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { type Auth, PAGES } from "../auth/auth.ts";
 import { chosenCompany, listMemberships, type Membership } from "../auth/companies.ts";
+import { findInvitation } from "../auth/members.ts";
 import { SCRIPT, STYLE } from "./assets.ts";
 import { escapeHtml, page, SCRIPT_PATH, STYLE_PATH } from "./html.ts";
 
@@ -9,7 +10,7 @@ const SCOPE_TEXT: Record<string, string> = {
 	profile: "See your name",
 	email: "See your email address",
 	offline_access: "Stay connected until you disconnect it",
-	sales: "See your company's sales and add new orders (it can't change or delete existing ones), and see its member list if you are an admin",
+	sales: "See your company's sales and add new orders (it can't change or delete existing ones), and see its settings and the names of your companies. If you are an admin: also change the settings, see the members, invite and remove people, and change their roles",
 };
 
 function signInPage(search: string): Response {
@@ -112,6 +113,25 @@ async function consentPage(auth: Auth, db: D1Database, request: Request, user: {
 	);
 }
 
+/** Where someone who was invited joins the company. They must be signed in with the address the invitation is for. */
+async function invitationPage(auth: Auth, db: D1Database, search: string, user: { email: string; emailVerified: boolean }): Promise<Response> {
+	const account = `<p>You are signed in as ${escapeHtml(user.email)}.</p>\n<div class="choices"><button id="switch-account">Use a different account</button></div>`;
+	const invitation = await findInvitation(auth, db, new URLSearchParams(search).get("invitation") ?? "", user.email);
+	// The same answer in every case, so a link in the wrong hands tells nothing about the company.
+	if (!invitation) return page("This invitation can't be used", `<p>It is for another address, or it was used, replaced or is too old. Ask a company admin for a new one.</p>\n${account}`, 404);
+	if (!user.emailVerified) {
+		return page("Your address isn't confirmed yet", `<p>This server sends no email, so Stockroom has to confirm that this address is yours. Ask Stockroom, then open this link again.</p>\n${account}`, 403);
+	}
+	return page(
+		`Join ${displayName(invitation.company)}?`,
+		`<section>
+<p>You were invited as ${invitation.role === "admin" ? "an admin" : "a member"}. ${invitation.role === "admin" ? "You will be able to see its sales, change its settings and manage its people." : "You will be able to see its sales and add orders."}</p>
+<div class="choices"><button class="primary" data-invitation="${escapeHtml(invitation.id)}">Join</button></div>
+${account}
+</section>`,
+	);
+}
+
 /**
  * Serves the sign-in pages and their two files. Returns null for any other path.
  * `getAuth` builds Better Auth, and is called only by the pages that need it.
@@ -131,10 +151,11 @@ export async function handlePage(getAuth: () => Auth, db: D1Database, request: R
 	if (pathname === PAGES.signIn) return signInPage(search);
 	if (pathname === PAGES.signUp) return signUpPage(search);
 
-	// The last two pages are for someone who has just signed in.
+	// The other pages are for someone who is signed in.
 	const auth = getAuth();
 	const current = await auth.api.getSession({ headers: request.headers });
 	if (!current) return new Response(null, { status: 302, headers: { location: PAGES.signIn + search, "cache-control": "no-store" } });
 	if (pathname === PAGES.chooseCompany) return chooseCompanyPage(await listMemberships(db, current.user.id));
+	if (pathname === PAGES.acceptInvitation) return invitationPage(auth, db, search, current.user);
 	return consentPage(auth, db, request, current.user, current.session.activeOrganizationId);
 }

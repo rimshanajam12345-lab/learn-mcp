@@ -23,6 +23,9 @@ export default defineConfig(({ mode }) => ({
 			// Signs cookies and encrypts the token-signing keys. The value is never in this
 			// file: it comes from .dev.vars locally, and from a Worker secret once deployed.
 			BETTER_AUTH_SECRET: bindings.secret(),
+			// Copies of each company's settings, under org:<orgId>:settings. The settings themselves are in
+			// Neon. Locally this is a store on your own computer, not this namespace.
+			SETTINGS: bindings.kv({ id: "70a608ec95fd4d53bfb0fc3862396d69" }),
 			// The business data in Neon, through Hyperdrive, which keeps connections open and shares
 			// them between requests. Cloudflare holds the password, so none is needed here.
 			// cf dev skips Hyperdrive and connects to the step-07-dev branch, with the address in .env.

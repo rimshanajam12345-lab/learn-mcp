@@ -67,6 +67,9 @@ run(form, "submit", async () => {
 		result = await post("/oauth2/continue", { created: true, ...oauth });
 	}
 	if (result?.url) return go(result.url);
+	// Someone who came here from an invitation goes back to it.
+	const invitation = new URLSearchParams(query).get("invitation");
+	if (invitation) return go("/accept-invitation?invitation=" + encodeURIComponent(invitation));
 	form.replaceWith("You are signed in. To see your sales, add this server as a connector in Claude or ChatGPT.");
 });
 
@@ -83,6 +86,13 @@ document.querySelectorAll("button[data-accept]").forEach((button) =>
 		// Approve exactly the company this page shows, even if another tab changed it since.
 		if (accept) await post("/organization/set-active", { organizationId: button.dataset.org });
 		go((await post("/oauth2/consent", { accept, ...oauth })).url);
+	}),
+);
+
+document.querySelectorAll("button[data-invitation]").forEach((button) =>
+	run(button, "click", async () => {
+		await post("/organization/accept-invitation", { invitationId: button.dataset.invitation });
+		button.closest("section").replaceWith("You have joined. To work with this company, connect this server again in Claude or ChatGPT and choose it.");
 	}),
 );
 
